@@ -41,7 +41,7 @@ All network access goes through `na_fetch.fetch` behind injectable fetchers, so 
   - they live in `tests/test_news_event_studies_*.py`, with fixtures in `tests/fixtures/news_event_studies/`;
   - fixtures are hand-written or trimmed public payloads, and kline fixtures are hand-computed;
   - no network access.
-  - Runner: `PY=/Users/palmer/Work/Groove/Finance/Trading/master-trader/.worktrees/178-widget-metrics/.venv/bin/python`, then `$PY -m pytest tests/ -q`.
+  - Runner: `PY=/Users/palmer/Dev/finance/trading/master-trader/.worktrees/178-widget-metrics/.venv/bin/python`, then `$PY -m pytest tests/ -q`.
 - `research/news_event_studies/.gitignore` holds one line, `data/`. Raw pages, manifests, klines and results live only on the VPS, in `/home/ubuntu/master-trader/research/news_event_studies/data/`.
 - **Times:** internally, integer epoch milliseconds. Stored ISO strings use `na_store.iso` / `iso_from_epoch`: UTC with microseconds.
 - **Window:** `1672531200000 <= t0_ms < 1793491200000`, i.e. 2023-01-01T00:00Z up to and including 2026-10-31T23:59:59.999Z.
@@ -774,12 +774,12 @@ def test_resolution_from_results_only_and_verify_detects_edit(tmp_path):
 Not a code task. It needs Tasks 1–9 merged, with the merged commit called `SHA`.
 
 - [ ] **Step 1: Install on the VPS.**
-  - Run `git -C /Users/palmer/Work/Groove/Finance/Trading/master-trader archive SHA research/news_event_studies | ssh main-instance 'tar -x -C /home/ubuntu/master-trader'`.
+  - Run `git -C /Users/palmer/Dev/finance/trading/master-trader archive SHA research/news_event_studies | ssh main-instance 'tar -x -C /home/ubuntu/master-trader'`.
   - Confirm that `/home/ubuntu/master-trader/research/news_archive/data/binance_cms_state.json` exists.
   - Add the install to the README log in the next PR.
 - [ ] **Step 2: Upbit harvest on the Mac**, from a detached worktree at `SHA`:
-  - Run `git -C /Users/palmer/Work/Groove/Finance/Trading/master-trader worktree add --detach .worktrees/229-part-c-run SHA`.
-  - Run `$PY /Users/palmer/Work/Groove/Finance/Trading/master-trader/.worktrees/229-part-c-run/research/news_event_studies/nes_harvest.py upbit --out "$HOME/master-trader-harvest/upbit-2026-11" --host-label operator-mac`.
+  - Run `git -C /Users/palmer/Dev/finance/trading/master-trader worktree add --detach .worktrees/229-part-c-run SHA`.
+  - Run `$PY /Users/palmer/Dev/finance/trading/master-trader/.worktrees/229-part-c-run/research/news_event_studies/nes_harvest.py upbit --out "$HOME/master-trader-harvest/upbit-2026-11" --host-label operator-mac`.
   - Expected: exit 0, meta shortfall 0, about 1 h.
   - On exit 3, wait at least 1 h and rerun; it resumes. A second block → stop and post on #229.
   - Then `scp -r "$HOME/master-trader-harvest/upbit-2026-11" main-instance:/home/ubuntu/master-trader/research/news_event_studies/data/upbit_raw`, and remove the worktree.
