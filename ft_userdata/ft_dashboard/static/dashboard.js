@@ -47,6 +47,9 @@ function dash() {
     // Single selection so the table controls the view rather than stacking dossiers.
     selectedDryBot: null,
     closedTrades: [],
+    deskRange: 30,
+    deskPaper: false,
+    deskDay: null,
     tradesView: 'open',
     tradesFilter: 'all',
     _tradeTfOverride: {},
@@ -197,6 +200,36 @@ function dash() {
     get bots() { return Object.values(this.raw.bots || {}); },
     // Running live bots. A stopped bot is an archived epoch record (#277): its
     // realized results still count, but it has no position, risk or controls.
+    get desk() {
+      const bots = this.deskPaper ? this.dryRunBots.filter(b => !b.stopped) : this.liveBots;
+      const today = Math.floor(this.raw.last_poll / 86400);
+      const rows = bots.map(bot => {
+        const valid = bot.reachable && bot.history?.complete && bot.execution_days != null
+          && this.raw.last_poll && !this.raw.status?.stale_bots?.includes(bot.key);
+        const days = valid ? Object.entries(bot.execution_days)
+          .filter(([d]) => Number(d) > today - this.deskRange && Number(d) <= today) : [];
+        const selected = this.deskDay == null ? days : days.filter(([d]) => +d === this.deskDay);
+        const stats = valid ? this.deskStats(selected.map(([,v]) => v)) : null;
+        return {bot, stats, days};
+      });
+      const complete = rows.length > 0 && rows.every(r => r.stats);
+      const daily = complete ? Array.from({length:this.deskRange}, (_,i) => {
+        const day = today - this.deskRange + 1 + i;
+        return {day, ...this.deskStats(rows.map(r => r.bot.execution_days[day]).filter(Boolean))};
+      }) : [];
+      return {rows, daily, total: complete ? this.deskStats(rows.map(r => r.stats)) : null,
+        peak: Math.max(.000001, ...daily.map(d => Math.abs(d.net)))};
+    },
+    deskStats(rows) {
+      const sum = key => rows.reduce((s,r) => s + r[key], 0);
+      const count = sum('count'), wins = sum('wins'), profit = sum('profit'), loss = sum('loss');
+      const net = Math.abs(profit-loss) < 1e-10 ? 0 : profit-loss;
+      return {count, wins, profit, loss, net,
+        avg: count ? net/count : null, pf: loss ? profit/loss : null};
+    },
+    deskDate(day) {
+      return new Date(day * 86400000).toISOString().slice(5,10);
+    },
     get liveBots() {
       return this.bots.filter(b => b.dry_run === false && !b.stopped)
         .sort((a, b) => (a.label||'').localeCompare(b.label||''));
