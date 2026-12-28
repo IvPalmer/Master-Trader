@@ -159,3 +159,19 @@ def test_archive_health_and_pit_diagnostics(tmp_path):
     with ud.open_archive(s.archive.path) as conn:
         h = ud.health(conn, s.clock.ms)
     assert h["tree"]["open_gaps"][0][0] == "outage" and h["tree"]["gaps_7d"] == 1
+
+
+def test_prior_titles_are_not_krw_proof_or_retroactive_signals():
+    audit = {"market": "KRW-ON", "first_seen_ms": f.T0}
+    row = {"notice_id": "0", "received_at": ud.uc.iso(f.T0 - f.H),
+           "detected_ms": f.T0 - f.MIN, "title": "토큰(ON), 자산(AAA) 신규 거래지원 안내",
+           "class": {"kind": "unclassified"}}
+    rows = [dict(row, detected_ms=f.T0 - 5000), row,
+            dict(row, notice_id="duplicate", title=row["title"] + " ", detected_ms=f.T0 - f.MIN + 8),
+            dict(row, notice_id="late", detected_ms=f.T0),
+            dict(row, notice_id="future", received_at=ud.uc.iso(f.T0 + 1)),
+            dict(row, notice_id="different", title="토큰(ONE) 신규 거래지원 안내"),
+            dict(row, notice_id="mixed", **{"class": {"kind": "addition", "krw": {"ON": False, "AAA": True}}})]
+    mentions = ur.missed_market_evidence(audit, rows)
+    assert [(r["notice_id"], r["lead_s"], r["krw"]) for r in mentions] == [
+        ("0", 60, None), ("mixed", 60, False)]

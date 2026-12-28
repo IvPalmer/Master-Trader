@@ -9,6 +9,7 @@ import statistics
 import uff_common as uc
 import uff_venues as uv
 import nes_returns as nr
+import nes_classify as nc
 
 ACTIONS = ("hl", "binance", "bprior", "hlleak", "entry", "cp30m", "cp4h", "exit", "funding",
            "excursion")
@@ -346,6 +347,39 @@ def _missing_actions(v):
     return out
 
 
+def missed_market_evidence(audit, seen):
+    """Retrospective title matches only. Never promote a ticker mention to KRW eligibility."""
+    token = audit["market"].removeprefix("KRW-")
+    cutoff = audit["first_seen_ms"]
+    mentions = {}
+    relays = set()
+    for row in sorted(seen, key=lambda r: r["detected_ms"]):
+        title = row["title"]
+        if not any(marker in title for marker in nc.ADDITION_MARKERS):
+            continue
+        if any(word in title for word in nc.EXCLUDE_WORDS):
+            continue
+        if token not in (nc._upbit_tokens(title) or ()):
+            continue
+        # The later of archive receipt and monitor observation bounds availability.
+        observed = max(row["detected_ms"], uc.ms(row["received_at"]))
+        if not cutoff - uc.AUDIT_BEFORE_MS <= observed < cutoff:
+            continue
+        # A relay may use id "0" or repeat a headline under another id.
+        key = row["notice_id"]
+        if key == "0":
+            key = (" ".join(title.split()), row.get("published_at"))
+        relay = (" ".join(title.split()), row["received_at"], row["class"].get("krw", {}).get(token))
+        if relay in relays:
+            continue
+        relays.add(relay)
+        if key not in mentions or observed < mentions[key]["observed_ms"]:
+            mentions[key] = {"notice_id": row["notice_id"], "observed_ms": observed,
+                             "lead_s": (cutoff - observed) // 1000,
+                             "krw": row["class"].get("krw", {}).get(token)}
+    return sorted(mentions.values(), key=lambda m: m["observed_ms"])
+
+
 def summarize(ledger, markets, now_ms, health=None):
     vs = views(ledger)
     rows = [event_row(v) for v in vs]
@@ -361,6 +395,7 @@ def summarize(ledger, markets, now_ms, health=None):
     noticed = {e["notice_id"] for e in ledger.kind("event")}
     unclassified = [u for u in ledger.kind("unclassified") if u["notice_id"] not in noticed]
     audits = ledger.kind("audit")
+    seen = ledger.kind("seen")
     audited = {a["new_rid"] for a in audits}
     polls = markets.kind("market_poll")
     final = final_comparable(vs)
@@ -382,7 +417,8 @@ def summarize(ledger, markets, now_ms, health=None):
                     "entry_delay_ms": _median_max([r["entry_delay_ms"] for r in live])},
         "misses": {"outcomes": [{"event_id": v["event"]["event_id"], "missing": _missing_actions(v)}
                                 for v in vs if _missing_actions(v)],
-                   "missed_markets": [a for a in audits if a["status"] == "missed"],
+                   "missed_markets": [{**a, "prior_mentions": missed_market_evidence(a, seen)}
+                                      for a in audits if a["status"] == "missed"],
                    "pending_audits": [m["market"] for m in markets.kind("new_market")
                                       if m["rid"] not in audited]},
         "unclassified": [{"notice_id": u["notice_id"], "title": u["title"], "reason": u["reason"],
@@ -494,6 +530,10 @@ def status_lines(s):
     for a in m["missed_markets"]:
         lines.append("  missed: %s first seen %s with no matched notice" % (
             a["market"], uc.iso(a["first_seen_ms"])))
+        for mention in a.get("prior_mentions", []):
+            market = {None: "unknown", False: "excluded", True: "stated"}[mention["krw"]]
+            lines.append("    earlier title %s, %ds before snapshot, KRW %s (audit only)" % (
+                mention["notice_id"], mention["lead_s"], market))
     lines.append("UNCLASSIFIED (%d, never traded)" % len(s["unclassified"]))
     for u in s["unclassified"]:
         lines.append("  %s %s (%s) %s" % (u["received_at"], u["notice_id"], u["reason"], u["title"]))
