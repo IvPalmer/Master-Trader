@@ -487,3 +487,48 @@ def test_pre_btc_candidates_are_not_entries(name):
     signal = "enter_short" if short else "enter_long"
     assert frame.index[frame.entry_candidate == 1].tolist() == ([2, 4] if short else [1, 3])
     assert frame.index[frame[signal] == 1].tolist() == ([4] if short else [3])
+
+
+def test_keltner_challenger_preserves_control_and_separates_new_entries(monkeypatch):
+    import pandas as pd
+
+    original = _load_strategy("KeltnerBounceV1.py")
+    monkeypatch.setitem(sys.modules, "KeltnerBounceV1", original)
+    candidate = _load_strategy("KeltnerBounceUngated.py").KeltnerBounceUngated()
+    data = pd.DataFrame({
+        "close": [8, 10] * 6, "kelt_lower": 9, "vol_sma": 1,
+        "volume": [2] * 11 + [0], "btc_gate": [0, 1] + [0] * 10,
+        "btc_usdt_close_1h": [10, 11, 10, 9, 10, None, 10, 0, 10, 8, 10, 8],
+        "btc_usdt_sma50_1h": [10] * 9 + [float("inf"), 10, 10],
+    })
+    control = original.KeltnerBounceV1().populate_entry_trend(data.copy(), {})
+    result = candidate.populate_entry_trend(data.copy(), {})
+    assert control.index[control.enter_long == 1].tolist() == [1]
+    assert result.index[result.enter_long == 1].tolist() == [1, 3]
+    assert result.enter_tag.dropna().tolist() == ["baseline", "btc_recovery"]
+    assert result.btc_gate.equals(control.btc_gate)
+    assert result.entry_candidate.equals(control.entry_candidate)
+
+
+def test_keltner_challenger_matches_live_universe_but_refuses_live(monkeypatch):
+    monkeypatch.setitem(sys.modules, "KeltnerBounceV1", _load_strategy("KeltnerBounceV1.py"))
+    candidate = _load_strategy("KeltnerBounceUngated.py").KeltnerBounceUngated()
+    paper = json.loads((CONFIGS / "KeltnerBounceUngated.json").read_text())
+    live = json.loads((CONFIGS / "KeltnerBounceV1.json").read_text())
+    for key in ("exchange", "pairlists", "stake_amount", "max_open_trades",
+                "entry_pricing", "exit_pricing", "unfilledtimeout"):
+        assert paper[key] == live[key]
+    assert paper["dry_run"] and ".dryrun." in paper["db_url"]
+    assert not paper["order_types"]["stoploss_on_exchange"]
+    assert not any(paper[k]["enabled"] for k in ("webhook", "api_server", "telegram"))
+    candidate.order_types = paper["order_types"]
+    for mode in ("backtest", "dry_run"):
+        candidate.config = dict(paper, runmode=SimpleNamespace(value=mode))
+        candidate.bot_start()
+    candidate.order_types = live["order_types"]
+    with pytest.raises(RuntimeError):
+        candidate.bot_start()
+    for mode, dry in (("live", True), ("live", False), ("dry_run", False)):
+        candidate.config = dict(paper, runmode=SimpleNamespace(value=mode), dry_run=dry)
+        with pytest.raises(RuntimeError):
+            candidate.bot_start()
