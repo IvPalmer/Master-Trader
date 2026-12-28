@@ -1323,6 +1323,13 @@ def _candle_readiness(bot: dict, payload: dict | None, timeframe: str | None) ->
     healthy = age_s is not None and age_s <= max(180, _timeframe_seconds(timeframe) * 2)
 
     signal_rows = [r for r in mapped if (r.get("enter_long") or r.get("enter_short"))]
+    # Old executors omit the pre-BTC column. Do not turn a missing feed into zero vetoes.
+    funnel = None
+    if (mapped and ("enter_long" in columns or "enter_short" in columns)
+            and all(r.get("entry_candidate") in (0, 1) for r in mapped)
+            and all(r["entry_candidate"] for r in signal_rows)):
+        funnel = {"bars": len(mapped), "candidates": sum(r["entry_candidate"] for r in mapped),
+                  "signals": len(signal_rows)}
     last_signal_ts = _parse_ts_ms(signal_rows[-1].get("date")) if signal_rows else None
     status, label = ("ready", "feed fresh · scanning") if healthy else ("stale", "analysis stale")
     detail = bot.get("entry_gate_label") or "waiting for entry conditions"
@@ -1351,7 +1358,7 @@ def _candle_readiness(bot: dict, payload: dict | None, timeframe: str | None) ->
         "pair": payload.get("pair"), "timeframe": timeframe,
         "last_analyzed_ts_ms": analyzed_ts, "last_candle_ts_ms": candle_ts,
         "analysis_age_s": age_s, "last_signal_ts_ms": last_signal_ts,
-        "signals_in_window": len(signal_rows),
+        "signals_in_window": len(signal_rows), "entry_window": funnel,
         "metrics": {
             key: latest.get(key) for key in ("oi_growth", "oi_min_growth", "btc_trend", "funding_rate")
             if key in latest
@@ -1391,6 +1398,13 @@ def _fleet_candle_readiness(
         status, label = "ready", f"all {total} pair feeds fresh · scanning"
         detail = bot.get("entry_gate_label") or "waiting for entry conditions"
 
+    windows = [state.get("entry_window") for state in pair_states]
+    funnel = None
+    if healthy_count == total and all(windows):
+        funnel = {k: sum(w[k] for w in windows) for k in ("bars", "candidates", "signals")}
+        vetoes = funnel["candidates"] - funnel["signals"]
+        detail = (f"{funnel['bars']} pair candles · {funnel['candidates']} candidates · "
+                  f"{vetoes} blocked at BTC gate · {funnel['signals']} entry signals")
     analyzed = [state.get("last_analyzed_ts_ms") for state in pair_states
                 if state.get("last_analyzed_ts_ms")]
     candles = [state.get("last_candle_ts_ms") for state in pair_states
@@ -1404,6 +1418,7 @@ def _fleet_candle_readiness(
     return {
         "status": status, "label": label, "detail": detail,
         "gate": bot.get("entry_gate_label"), "healthy": healthy_count == total,
+        "entry_window": funnel,
         "pair": f"{total} pairs", "pair_count": total, "timeframe": timeframe,
         "last_analyzed_ts_ms": max(analyzed) if analyzed else None,
         "last_candle_ts_ms": max(candles) if candles else None,

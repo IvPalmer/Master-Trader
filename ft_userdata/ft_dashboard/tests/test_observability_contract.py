@@ -298,3 +298,18 @@ def test_oi_readiness_uses_reported_threshold_and_does_not_guess():
     assert app._candle_readiness(bot, payload, '1h')['status'] == 'blocked'
     payload['data'][0][1] = None
     assert app._candle_readiness(bot, payload, '1h')['label'] == 'OI threshold unavailable'
+
+
+def test_entry_window_reports_vetoes_only_for_complete_fresh_coverage():
+    bot = {"key": "keltner"}
+    payload = {"columns": ["entry_candidate", "enter_long"],
+               "last_analyzed_ts": int(time.time() * 1000), "data": [[1, None], [0, None]]}
+    def read(other):
+        return app._fleet_candle_readiness(bot, [payload, other], "1h")
+
+    assert "2 blocked at BTC gate" in read(payload)["detail"]
+    assert read(dict(payload, data=[[1, 1]]))["entry_window"] == {
+        "bars": 3, "candidates": 2, "signals": 1}
+    for other in (None, dict(payload, data=[]), dict(payload, data=[[None, None]]),
+                  dict(payload, last_analyzed_ts=1), dict(payload, columns=["enter_long"])):
+        assert read(other)["entry_window"] is None

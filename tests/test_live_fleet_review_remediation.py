@@ -469,3 +469,21 @@ def test_production_freqtrade_image_is_digest_pinned_and_funding_v2_isolated():
     assert "freqtradeorg/freqtrade:stable" not in compose
     assert compose.count(digest) == 7
     assert funding["db_url"].endswith("tradesv3.live.FundingFadeV1.v2.sqlite")
+
+
+@pytest.mark.parametrize("name", ["FundingFadeV1", "KeltnerBounceV1", "ShortKeltnerV2HL"])
+def test_pre_btc_candidates_are_not_entries(name):
+    import pandas as pd
+
+    strategy = getattr(_load_strategy(name + ".py"), name)()
+    data = pd.DataFrame({
+        "close": [8, 10, 8, 10, 8, 10], "kelt_lower": 9, "kelt_upper": 9,
+        "rsi": 75, "volume": [0, 3, 3, 3, 3, 0], "vol_sma": 1,
+        "btc_gate": [0, 0, 0, 1, 1, 1], "btc_bear": [0, 0, 0, 1, 1, 1],
+        "adx": 30, "funding_below_mean": 1, "price_reversal": [0, 1, 0, 1, 0, 1],
+    })
+    frame = strategy.populate_entry_trend(data, {})
+    short = name == "ShortKeltnerV2HL"
+    signal = "enter_short" if short else "enter_long"
+    assert frame.index[frame.entry_candidate == 1].tolist() == ([2, 4] if short else [1, 3])
+    assert frame.index[frame[signal] == 1].tolist() == ([4] if short else [3])

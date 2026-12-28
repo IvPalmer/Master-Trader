@@ -227,15 +227,15 @@ class FundingFadeV1(IStrategy):
         return dataframe
 
     def populate_entry_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
+        dataframe["entry_candidate"] = (
+            (dataframe["funding_below_mean"] == 1)
+            & (dataframe["price_reversal"] == 1)
+            & (dataframe["adx"] > self.adx_threshold)
+            & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
+            & (dataframe["volume"] > 0)
+        ).astype(int)
         dataframe.loc[
-            (
-                (dataframe["funding_below_mean"] == 1)
-                & (dataframe["price_reversal"] == 1)
-                & (dataframe["adx"] > self.adx_threshold)
-                & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
-                & (dataframe["btc_gate"] == 1)
-                & (dataframe["volume"] > 0)
-            ),
+            (dataframe["entry_candidate"] == 1) & (dataframe["btc_gate"] == 1),
             "enter_long",
         ] = 1
         return dataframe
