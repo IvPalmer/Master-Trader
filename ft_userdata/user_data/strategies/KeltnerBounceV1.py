@@ -151,15 +151,9 @@ class KeltnerBounceV1(IStrategy):
 # ── Helpers ────────────────────────────────────────────────
 
 def _atr(df: DataFrame, period: int) -> pd.Series:
-    high = df["high"]
-    low = df["low"]
-    close = df["close"]
-    tr = pd.concat(
-        [
-            high - low,
-            (high - close.shift(1)).abs(),
-            (low - close.shift(1)).abs(),
-        ],
-        axis=1,
-    ).max(axis=1)
-    return tr.rolling(period).mean()
+    # fmax ignores a missing previous close, matching pandas row max(skipna=True).
+    high = df["high"].to_numpy(dtype=float, na_value=np.nan)
+    low = df["low"].to_numpy(dtype=float, na_value=np.nan)
+    previous = df["close"].shift().to_numpy(dtype=float, na_value=np.nan)
+    tr = np.fmax(high - low, np.fmax(np.abs(high - previous), np.abs(low - previous)))
+    return pd.Series(tr, index=df.index).rolling(period).mean()
