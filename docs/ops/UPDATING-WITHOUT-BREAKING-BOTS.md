@@ -384,12 +384,15 @@ Walk through these every time you propose a change.
 If you find a NEW pattern that bit you, add it here so the next session
 doesn't relearn it the hard way.
 
-## Execution desk and KRW paper rollout (#294, operator only)
+## Execution desk and KRW paper rollout (#294)
 
 For the release from 8dfa322 only. Use the full reviewed vps-deploy merge SHA. Run
 as ubuntu on main-instance during a quiet window. Review the release diff and
 preserve the previous image / SHA and current backups. The operator triggers
-this procedure. The script never changes modes, starts stopped strategies or
+this procedure, either by running it or by an explicit order naming the release
+SHA for an agent to run it (AGENTS.md); the agent reruns `--check` immediately
+before `--apply`, never relies on an older check, and records the outcome on the
+rollout issue. The script never changes modes, starts stopped strategies or
 sends trading requests. A position can still open between a check and a recreate.
 
     cd ~/master-trader
