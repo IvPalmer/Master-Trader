@@ -532,3 +532,31 @@ def test_keltner_challenger_matches_live_universe_but_refuses_live(monkeypatch):
         candidate.config = dict(paper, runmode=SimpleNamespace(value=mode), dry_run=dry)
         with pytest.raises(RuntimeError):
             candidate.bot_start()
+
+
+@pytest.mark.parametrize("age", [1, 2, 3, 4])
+def test_keltner_confirmation_is_causal_and_expires(monkeypatch, age):
+    import pandas as pd
+
+    monkeypatch.setitem(sys.modules, "KeltnerBounceV1", _load_strategy("KeltnerBounceV1.py"))
+    strategy = _load_strategy("KeltnerBounceUngated.py").KeltnerBounceConfirmed()
+    frame = pd.DataFrame({
+        "date": pd.date_range("2026-01-01", periods=8, freq="h", tz="UTC"),
+        "close": [8.0, 10, 11, 11, 11, 11, 11, 11], "kelt_lower": 9,
+        "volume": 2, "vol_sma": 1, "btc_usdt_sma50_1h": 10,
+        "btc_usdt_close_1h": [9] * (age + 1) + [11] * (7 - age),
+    })
+    frame["btc_gate"] = (frame.btc_usdt_close_1h > 10).astype(int)
+
+    def signals(data):
+        out = strategy.populate_entry_trend(data.copy(), {})
+        return out.index[out.enter_long == 1].tolist()
+
+    assert signals(frame) == ([age + 1] if age <= 3 else [])
+    assert not signals(frame.iloc[:age + 1])
+    assert not signals(frame.drop(index=2))
+    frame.loc[age + 1, "close"] = 9.5
+    assert not signals(frame)
+    frame.loc[age + 1, "close"] = 11
+    frame.loc[age, "btc_usdt_close_1h"] = float("nan")
+    assert not signals(frame)
