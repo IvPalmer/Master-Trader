@@ -72,6 +72,9 @@ def run():
                 signals = list(sim.candidates(markets.kind("new_market"), notices.kind("seen")))
                 version = current
             state = tick(book, signals)
+            snapshot = dict(state, at=clock(), epoch=book.get("epoch")["at"],
+                            market_at=markets.kind("market_poll")[-1]["obs_ms"])
+            sim.nu.write_atomic(ROOT / "public/status.json", json.dumps(snapshot, allow_nan=False).encode())
             if state != last:
                 print(json.dumps(state), flush=True)
                 last = state

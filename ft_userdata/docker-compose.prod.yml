@@ -621,6 +621,8 @@ services:
       - ./overlays:/overlays:ro
       # killers_bot SQLite (read-only) so the dashboard can render the
       # observer-bot's state alongside the Freqtrade fleet.
+      # Mount only the prospective paper summary, never the decision ledger.
+      - /home/ubuntu/.local/state/master-trader/krw-open-paper/public:/var/lib/krw-paper:ro
       - /home/ubuntu/killers-bot/state.sqlite:/var/lib/killers/state.sqlite:ro
       # live killers-receiver SQLite (target_orders) — read-only, for the
       # TP-ladder pill. Distinct path from the observer state.sqlite above.
