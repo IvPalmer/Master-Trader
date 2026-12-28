@@ -110,18 +110,16 @@ class KeltnerBounceV1(IStrategy):
         return dataframe
 
     def populate_entry_trend(self, dataframe: DataFrame, metadata: dict) -> DataFrame:
+        dataframe["entry_candidate"] = (
+            # Keltner lower band cross-above
+            (dataframe["close"] > dataframe["kelt_lower"])
+            & (dataframe["close"].shift(1) <= dataframe["kelt_lower"].shift(1))
+            # Volume spike confirmation
+            & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
+            & (dataframe["volume"] > 0)
+        ).astype(int)
         dataframe.loc[
-            (
-                # Keltner lower band cross-above
-                (dataframe["close"] > dataframe["kelt_lower"])
-                & (dataframe["close"].shift(1) <= dataframe["kelt_lower"].shift(1))
-                # Volume spike confirmation
-                & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
-                # BTC trend gate
-                & (dataframe["btc_gate"] == 1)
-                # Sanity
-                & (dataframe["volume"] > 0)
-            ),
+            (dataframe["entry_candidate"] == 1) & (dataframe["btc_gate"] == 1),
             "enter_long",
         ] = 1
         return dataframe

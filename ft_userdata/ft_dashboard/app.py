@@ -1232,6 +1232,28 @@ def _event_rows(events: list[list], now_ms: int | None = None) -> list[dict]:
     return [{"close_timestamp": ts or now_ms, "profit_abs": pnl} for ts, pnl in events]
 
 
+def _execution_days(trades: list[dict], now_ms: int) -> dict | None:
+    """Sparse UTC dates for completed trades. Never turn incomplete rows into flat days."""
+    days = {}
+    today = now_ms // 86_400_000
+    for trade in trades:
+        stamp = trade.get("close_timestamp")
+        if not isinstance(stamp, (float, int)) or not math.isfinite(stamp) or not 0 < stamp <= now_ms:
+            return None
+        day = int(stamp // 86_400_000)
+        if day <= today - 90:
+            continue
+        pnl = trade.get("profit_abs")
+        if not isinstance(pnl, (float, int)) or not math.isfinite(pnl):
+            return None
+        row = days.setdefault(str(day), {"count": 0, "wins": 0, "profit": 0., "loss": 0.})
+        row["count"] += 1
+        row["wins"] += int(pnl > 0)
+        row["profit"] += max(0, pnl)
+        row["loss"] += max(0, -pnl)
+    return days
+
+
 def _epoch_stats(
     closed_trades: list[dict],
     open_trades: list[dict],
@@ -1323,6 +1345,13 @@ def _candle_readiness(bot: dict, payload: dict | None, timeframe: str | None) ->
     healthy = age_s is not None and age_s <= max(180, _timeframe_seconds(timeframe) * 2)
 
     signal_rows = [r for r in mapped if (r.get("enter_long") or r.get("enter_short"))]
+    # Old executors omit the pre-BTC column. Do not turn a missing feed into zero vetoes.
+    funnel = None
+    if (mapped and ("enter_long" in columns or "enter_short" in columns)
+            and all(r.get("entry_candidate") in (0, 1) for r in mapped)
+            and all(r["entry_candidate"] for r in signal_rows)):
+        funnel = {"bars": len(mapped), "candidates": sum(r["entry_candidate"] for r in mapped),
+                  "signals": len(signal_rows)}
     last_signal_ts = _parse_ts_ms(signal_rows[-1].get("date")) if signal_rows else None
     status, label = ("ready", "feed fresh · scanning") if healthy else ("stale", "analysis stale")
     detail = bot.get("entry_gate_label") or "waiting for entry conditions"
@@ -1351,7 +1380,7 @@ def _candle_readiness(bot: dict, payload: dict | None, timeframe: str | None) ->
         "pair": payload.get("pair"), "timeframe": timeframe,
         "last_analyzed_ts_ms": analyzed_ts, "last_candle_ts_ms": candle_ts,
         "analysis_age_s": age_s, "last_signal_ts_ms": last_signal_ts,
-        "signals_in_window": len(signal_rows),
+        "signals_in_window": len(signal_rows), "entry_window": funnel,
         "metrics": {
             key: latest.get(key) for key in ("oi_growth", "oi_min_growth", "btc_trend", "funding_rate")
             if key in latest
@@ -1391,6 +1420,13 @@ def _fleet_candle_readiness(
         status, label = "ready", f"all {total} pair feeds fresh · scanning"
         detail = bot.get("entry_gate_label") or "waiting for entry conditions"
 
+    windows = [state.get("entry_window") for state in pair_states]
+    funnel = None
+    if healthy_count == total and all(windows):
+        funnel = {k: sum(w[k] for w in windows) for k in ("bars", "candidates", "signals")}
+        vetoes = funnel["candidates"] - funnel["signals"]
+        detail = (f"{funnel['bars']} pair candles · {funnel['candidates']} candidates · "
+                  f"{vetoes} blocked at BTC gate · {funnel['signals']} entry signals")
     analyzed = [state.get("last_analyzed_ts_ms") for state in pair_states
                 if state.get("last_analyzed_ts_ms")]
     candles = [state.get("last_candle_ts_ms") for state in pair_states
@@ -1404,6 +1440,7 @@ def _fleet_candle_readiness(
     return {
         "status": status, "label": label, "detail": detail,
         "gate": bot.get("entry_gate_label"), "healthy": healthy_count == total,
+        "entry_window": funnel,
         "pair": f"{total} pairs", "pair_count": total, "timeframe": timeframe,
         "last_analyzed_ts_ms": max(analyzed) if analyzed else None,
         "last_candle_ts_ms": max(candles) if candles else None,
@@ -1848,6 +1885,8 @@ async def _poll_bot(client: httpx.AsyncClient, bot: dict, frozen: dict | None = 
         },
         "pnl": epoch_pnl,
         "stats": epoch_stats,
+        "execution_days": (_execution_days(closed_trades, int(now_s * 1000))
+                           if history_complete and frozen is None else None),
         "open_trades": open_trades_out,
         "recent_trades": [
             {
@@ -2175,6 +2214,29 @@ async def healthz():
     return {"ok": True, "last_poll": _cache.get("last_poll_finished_at")}
 
 
+def _krw_paper(path=Path("/var/lib/krw-paper/status.json")):
+    """Separate from Freqtrade bots, wallet accounting and historical simulations."""
+    try:
+        raw = json.loads(path.read_bytes())
+        if not isinstance(raw, dict) or raw.get("mode") != "paper":
+            return None
+        fields = ("at", "epoch", "market_at", "pending", "closed", "unavailable", "skipped")
+        if any(type(raw[k]) is not int or raw[k] < 0 for k in fields):
+            return None
+        now = int(time.time() * 1000)
+        if not (0 < raw["epoch"] <= raw["at"] <= now and 0 < raw["market_at"] <= raw["at"]):
+            return None
+        equity = raw["equity"]
+        if type(equity) not in (float, int) or not math.isfinite(equity):
+            return None
+        return {**{k: raw[k] for k in fields},
+                "return_pct": round((equity - 1) * 100, 3) if raw["closed"] else None,
+                "status": ("engine stale" if now - raw["at"] > 120_000 else
+                           "market feed stale" if now - raw["market_at"] > 600_000 else "monitoring")}
+    except (OSError, ValueError, KeyError, OverflowError):
+        return None
+
+
 @app.get("/api/state")
 async def api_state():
     """Full fleet snapshot.
@@ -2196,6 +2258,7 @@ async def api_state():
         "last_poll": _cache.get("last_poll_finished_at"),
         "poll_age_s": (time.time() - _cache["last_poll_finished_at"]) if _cache.get("last_poll_finished_at") else None,
         "bots": _served_bots(records),
+        "krw_paper": _krw_paper(),
         "errors": _cache.get("errors", {}),
         "epoch_records": {"errors": records.errors, "coverage": _epoch_coverage},
         # ── NEW ──────────────────────────────────────────────────────────────

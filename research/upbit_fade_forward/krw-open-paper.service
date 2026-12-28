@@ -1,0 +1,18 @@
+[Unit]
+Description=KRW market-open paper execution (separate from live pilot)
+After=network-online.target upbit-fade-forward.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+WorkingDirectory=/home/ubuntu/master-trader/research/upbit_fade_forward
+ExecStart=/usr/bin/python3 -B market_open_paper.py
+Restart=on-failure
+RestartSec=60
+UMask=0077
+MemoryMax=256M
+CPUQuota=15%
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

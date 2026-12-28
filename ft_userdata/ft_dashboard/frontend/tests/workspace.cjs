@@ -5,6 +5,21 @@ const fs=require('fs');const luminance=([r,g,b])=>{const [x,y,z]=[r,g,b].map(v=>
  const fixture=require('./fixture.cjs')(); let closeRequests=0; const cancelRequests=[];
  await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.pathname.includes('alpine'))return route.fulfill({path:require.resolve('alpinejs/dist/cdn.min.js'),contentType:'text/javascript'});if(url.pathname.endsWith('/close')) {closeRequests++;return route.fulfill({json:{state:'accepted'}});}if(url.pathname.endsWith('/cancel-entry')){cancelRequests.push({path:url.pathname,action:route.request().headers()['x-trade-action'],body:route.request().postDataJSON()});return route.fulfill({json:{state:'cancelled'}});}if(url.pathname.startsWith('/api/'))return route.fulfill({json:fixture.response(url.pathname)});if(url.pathname.startsWith('/static/'))return route.fulfill({path:root+url.pathname.slice(1)});if(url.hostname==='dashboard.test')return route.fulfill({body:fs.readFileSync(root+'templates/index.html','utf8').replace('master-trader<span>','master-trader · Preview<span>'),contentType:'text/html'});return route.abort();});
  await page.goto('https://dashboard.test/');await page.waitForTimeout(1800);
+ await page.getByRole('button',{name:'execution',exact:true}).click();
+ const desk=page.locator('.desk');
+ assert.equal(await desk.locator('.desk-bars button').count(),30);
+ await desk.getByRole('button',{name:'7D'}).click();
+ assert.equal(await desk.locator('.desk-bars button').count(),7);
+ await desk.locator('.desk-bars button').last().click();
+ assert.equal(await desk.locator('.desk-summary strong').nth(1).textContent(),'0');
+ await desk.getByRole('button',{name:'Paper',exact:true}).click();
+ await desk.getByText('No active Freqtrade strategies in this mode').waitFor({state:'visible',timeout:2500});
+ const paper=desk.getByRole('region',{name:'Prospective KRW simulation'});
+ assert.match(await paper.innerText(),/Telemetry unavailable/);
+ await page.evaluate(()=>{Alpine.$data(document.body).raw.krw_paper={status:'market feed stale',epoch:Date.now()-86400000,market_at:Date.now()-720000,pending:1,closed:2,skipped:0,unavailable:0,return_pct:3.2}});
+ await paper.getByText(/market feed stale/).waitFor({state:'visible',timeout:2500});
+ assert.match(await paper.innerText(),/3[.,]20%/);
+ await page.goto('https://dashboard.test/');await page.reload();await page.waitForTimeout(1800);
  await page.locator('details.workspace-research').evaluate(el=>{el.open=true});await page.waitForTimeout(300);
  assert.match(await page.locator('main:visible .workspace-vitals').innerText(),/4 open positions · 1 entry pending/,'Pending entries are counted apart from positions');
  const recentLive=page.locator('details.workspace-research table.ledger');
@@ -100,7 +115,7 @@ const fs=require('fs');const luminance=([r,g,b])=>{const [x,y,z]=[r,g,b].map(v=>
  await page.getByRole('button',{name:'All exits',exact:true}).first().click();await page.getByRole('button',{name:'Expand chart',exact:true}).first().click();await page.waitForTimeout(400); assert.equal(await page.locator('.trade-card.expanded').count(),1);const expanded=await page.locator('.trade-card.expanded .trade-chart').boundingBox();assert(expanded.width>1200&&expanded.height>=600);
  await page.keyboard.press('Escape');assert.equal(await page.locator('.trade-card.expanded').count(),0);await page.setViewportSize({width:390,height:844});await page.waitForTimeout(400);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.setViewportSize({width:1440,height:1000}); await page.evaluate(()=>Alpine.$data(document.body).setTab('bot:killers-ft'));await page.waitForTimeout(500);
- for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});for(const tab of ['live','portfolio','trades','dryrun','bot:killers-ft']){await page.evaluate(tab=>Alpine.$data(document.body).setTab(tab),tab);await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${tab} overflow at ${width}`);
+ for(const width of [390,768,1440]){await page.setViewportSize({width,height:1000});for(const tab of ['live','execution','portfolio','trades','dryrun','bot:killers-ft']){await page.evaluate(tab=>Alpine.$data(document.body).setTab(tab),tab);await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${tab} overflow at ${width}`);
  if(tab==='portfolio'){for(let pass=0;pass<3;pass++){await page.evaluate(()=>Alpine.$data(document.body).renderPortfolioCharts());await page.waitForTimeout(100);const geometry=await page.locator('#chart-portfolio-equity [data-series]').evaluate(el=>({width:el.getBBox().width,plot:el.closest('svg').getBoundingClientRect().width}));assert(geometry.width>geometry.plot*.65,`Equity must fill plot after render/resize: ${JSON.stringify(geometry)}`);}}
  assert.equal((await page.locator('main:visible').innerText()).includes('undefined'),false);}}
  await page.emulateMedia({colorScheme:'light'});await page.evaluate(()=>Alpine.$data(document.body).openPositionsTab());await page.waitForTimeout(1000);

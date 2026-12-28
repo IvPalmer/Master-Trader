@@ -298,3 +298,51 @@ def test_oi_readiness_uses_reported_threshold_and_does_not_guess():
     assert app._candle_readiness(bot, payload, '1h')['status'] == 'blocked'
     payload['data'][0][1] = None
     assert app._candle_readiness(bot, payload, '1h')['label'] == 'OI threshold unavailable'
+
+
+def test_entry_window_reports_vetoes_only_for_complete_fresh_coverage():
+    bot = {"key": "keltner"}
+    payload = {"columns": ["entry_candidate", "enter_long"],
+               "last_analyzed_ts": int(time.time() * 1000), "data": [[1, None], [0, None]]}
+    def read(other):
+        return app._fleet_candle_readiness(bot, [payload, other], "1h")
+
+    assert "2 blocked at BTC gate" in read(payload)["detail"]
+    assert read(dict(payload, data=[[1, 1]]))["entry_window"] == {
+        "bars": 3, "candidates": 2, "signals": 1}
+    for other in (None, dict(payload, data=[]), dict(payload, data=[[None, None]]),
+                  dict(payload, last_analyzed_ts=1), dict(payload, columns=["enter_long"])):
+        assert read(other)["entry_window"] is None
+
+
+def test_execution_days_keep_utc_boundaries_and_unknown_profit():
+    day = 86_400_000
+    now = 100 * day + 500
+    trades = [{"close_timestamp": ts, "profit_abs": pnl} for ts, pnl in
+              [(10 * day, 20), (11 * day, 2), (now - 501, -3), (now, -1), (now, 4)]]
+    daily = app._execution_days(trades, now)
+    assert set(daily) == {"11", "99", "100"}
+    assert daily["100"] == {"count": 2, "wins": 1, "profit": 4, "loss": 1}
+    assert app._execution_days([], now) == {}
+    assert app._execution_days([{"close_timestamp": now, "profit_abs": None}], now) is None
+
+
+def test_prospective_paper_heartbeat_is_distinct_from_market_poll(tmp_path, monkeypatch):
+    import json
+
+    path = tmp_path / "status.json"
+    assert app._krw_paper(path) is None
+    now = 1_800_000_000_000
+    monkeypatch.setattr(app.time, "time", lambda: now / 1000)
+    def read(**changes):
+        state = dict(mode="paper", at=now, epoch=now-86400000, market_at=now-5000,
+                     equity=1, pending=1, closed=0, unavailable=0, skipped=0, private="excluded")
+        path.write_text(json.dumps({**state, **changes}))
+        return app._krw_paper(path)
+    assert read()["return_pct"] is None
+    assert "private" not in read()
+    assert read(mode="live") is None
+    assert read(equity=float("nan")) is None
+    assert read(at=now-130000, market_at=now-140000)["status"] == "engine stale"
+    assert read(market_at=now-610000)["status"] == "market feed stale"
+    assert read(equity=1.034, closed=2)["return_pct"] == 3.4
