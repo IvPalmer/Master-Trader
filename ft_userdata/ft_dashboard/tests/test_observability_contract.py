@@ -313,3 +313,15 @@ def test_entry_window_reports_vetoes_only_for_complete_fresh_coverage():
     for other in (None, dict(payload, data=[]), dict(payload, data=[[None, None]]),
                   dict(payload, last_analyzed_ts=1), dict(payload, columns=["enter_long"])):
         assert read(other)["entry_window"] is None
+
+
+def test_execution_days_keep_utc_boundaries_and_unknown_profit():
+    day = 86_400_000
+    now = 100 * day + 500
+    trades = [{"close_timestamp": ts, "profit_abs": pnl} for ts, pnl in
+              [(10 * day, 20), (11 * day, 2), (now - 501, -3), (now, -1), (now, 4)]]
+    daily = app._execution_days(trades, now)
+    assert set(daily) == {"11", "99", "100"}
+    assert daily["100"] == {"count": 2, "wins": 1, "profit": 4, "loss": 1}
+    assert app._execution_days([], now) == {}
+    assert app._execution_days([{"close_timestamp": now, "profit_abs": None}], now) is None

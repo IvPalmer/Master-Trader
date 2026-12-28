@@ -1232,6 +1232,28 @@ def _event_rows(events: list[list], now_ms: int | None = None) -> list[dict]:
     return [{"close_timestamp": ts or now_ms, "profit_abs": pnl} for ts, pnl in events]
 
 
+def _execution_days(trades: list[dict], now_ms: int) -> dict | None:
+    """Sparse UTC dates for completed trades. Never turn incomplete rows into flat days."""
+    days = {}
+    today = now_ms // 86_400_000
+    for trade in trades:
+        stamp = trade.get("close_timestamp")
+        if not isinstance(stamp, (float, int)) or not math.isfinite(stamp) or not 0 < stamp <= now_ms:
+            return None
+        day = int(stamp // 86_400_000)
+        if day <= today - 90:
+            continue
+        pnl = trade.get("profit_abs")
+        if not isinstance(pnl, (float, int)) or not math.isfinite(pnl):
+            return None
+        row = days.setdefault(str(day), {"count": 0, "wins": 0, "profit": 0., "loss": 0.})
+        row["count"] += 1
+        row["wins"] += int(pnl > 0)
+        row["profit"] += max(0, pnl)
+        row["loss"] += max(0, -pnl)
+    return days
+
+
 def _epoch_stats(
     closed_trades: list[dict],
     open_trades: list[dict],
@@ -1863,6 +1885,8 @@ async def _poll_bot(client: httpx.AsyncClient, bot: dict, frozen: dict | None = 
         },
         "pnl": epoch_pnl,
         "stats": epoch_stats,
+        "execution_days": (_execution_days(closed_trades, int(now_s * 1000))
+                           if history_complete and frozen is None else None),
         "open_trades": open_trades_out,
         "recent_trades": [
             {
