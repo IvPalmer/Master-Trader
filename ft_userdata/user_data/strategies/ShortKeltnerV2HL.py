@@ -137,15 +137,15 @@ class ShortKeltnerV2HL(IStrategy):
             (dataframe["rsi"].shift(1) > self.rsi_overbought)
             | (dataframe["rsi"].shift(2) > self.rsi_overbought)
         )
+        dataframe["entry_candidate"] = (
+            (dataframe["close"] < dataframe["kelt_upper"])
+            & (dataframe["close"].shift(1) >= dataframe["kelt_upper"].shift(1))
+            & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
+            & rsi_was_overbought
+            & (dataframe["volume"] > 0)
+        ).astype(int)
         dataframe.loc[
-            (
-                (dataframe["close"] < dataframe["kelt_upper"])
-                & (dataframe["close"].shift(1) >= dataframe["kelt_upper"].shift(1))
-                & (dataframe["volume"] > self.vol_multiplier * dataframe["vol_sma"])
-                & rsi_was_overbought
-                & (dataframe["btc_bear"] == 1)
-                & (dataframe["volume"] > 0)
-            ),
+            (dataframe["entry_candidate"] == 1) & (dataframe["btc_bear"] == 1),
             ["enter_short", "enter_tag"],
         ] = (1, "kelt_upper_reject")
         return dataframe

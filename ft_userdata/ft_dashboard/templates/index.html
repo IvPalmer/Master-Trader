@@ -13,7 +13,7 @@
         integrity="sha384-iZD2X8o1Zdq0HR5H/7oa8W30WS4No+zWCKUPD7fHRay9I1Gf+C4F8sVmw7zec1wW"
         crossorigin="anonymous"></script>
 
-<link rel="stylesheet" href="/static/workspace.css?v=49">
+<link rel="stylesheet" href="/static/workspace.css?v=50">
 <script data-theme-init>
 (() => {
   const root = document.documentElement, key = 'master-trader-theme', media = matchMedia('(prefers-color-scheme: dark)');
@@ -85,6 +85,7 @@
       overview
       <span class="badge" x-text="liveBots.length">0</span>
     </button>
+    <button class="tab" :class="tab === 'execution' ? 'on' : ''" @click="setTab('execution')">execution</button>
     <button class="tab" :class="tab === 'portfolio' ? 'on' : ''" @click="setTab('portfolio')">
       portfolio
       <span class="badge" x-text="liveAccountCount">0</span>
@@ -108,6 +109,80 @@
       </button>
     </template>
   </nav>
+
+  <main class="tab-panel desk" x-show="tab === 'execution'" x-cloak>
+    <header class="portfolio-head">
+      <div><h1>Execution desk</h1><p>Current strategy epochs · closed trades by UTC date · today in progress</p></div>
+      <div class="desk-controls">
+        <div role="group" aria-label="Trading mode">
+          <button :aria-pressed="!deskPaper" @click="deskPaper=false; deskDay=null">Live</button>
+          <button :aria-pressed="deskPaper" @click="deskPaper=true; deskDay=null">Paper</button>
+        </div>
+        <div role="group" aria-label="Period">
+          <template x-for="n in [7,30,90]" :key="n">
+            <button :aria-pressed="deskRange===n" @click="deskRange=n; deskDay=null; $nextTick(() => $refs.deskScroll.scrollLeft=$refs.deskScroll.scrollWidth)" x-text="n+'D'"></button>
+          </template>
+        </div>
+      </div>
+    </header>
+    <section class="desk-panel" x-show="deskPaper" aria-label="Prospective KRW simulation">
+      <div class="desk-row">
+        <div><b>KRW market open</b><span>Paper · Binance USD-M</span></div>
+        <div><span>Pending</span><b x-text="raw.krw_paper?.pending ?? '—'"></b></div>
+        <div><span>Settled</span><b x-text="raw.krw_paper?.closed ?? '—'"></b></div>
+        <div><span>Skipped</span><b x-text="raw.krw_paper?.skipped ?? '—'"></b></div>
+        <div><span>Return</span><b x-text="fmtPctSigned(raw.krw_paper?.return_pct)"></b></div>
+        <div><span>Market snapshot</span>
+          <b x-text="raw.krw_paper ? raw.krw_paper.status+' · '+fmtAge(Math.max(1,Math.floor((Date.now()-raw.krw_paper.market_at)/1000)))+' ago' : 'Telemetry unavailable'"></b>
+        </div>
+      </div>
+      <p class="desk-note">Separate simulation since <span x-text="raw.krw_paper ? new Date(raw.krw_paper.epoch).toISOString().slice(0,10) : '—'"></span> UTC ·
+        <span x-text="raw.krw_paper?.unavailable ?? '—'"></span> without contract data. Pending commitments settle after 24h. Excluded from totals below.</p>
+    </section>
+    <template x-for="view in [desk]">
+      <div class="desk-panel">
+        <div class="desk-summary">
+          <div><span x-text="(deskPaper?'Paper':'Live')+' closed P&L'"></span>
+            <strong :class="view.total?.net < 0 ? 'neg' : view.total?.net > 0 ? 'pos' : ''" x-text="fmtUsdSigned(view.total?.net)"></strong></div>
+          <div><span>Closed</span><strong x-text="view.total?.count ?? '—'"></strong></div>
+          <div><span>Win rate</span><strong x-text="view.total?.count ? fmtPct(100*view.total.wins/view.total.count,1) : '—'"></strong></div>
+          <div><span>Per trade</span><strong x-text="fmtUsdSigned(view.total?.avg)"></strong></div>
+          <div><span>Profit factor</span><strong x-text="fmtPF(view.total?.pf)"></strong></div>
+        </div>
+        <div class="desk-plot" x-show="view.total">
+          <div class="desk-caption"><b>Daily closed P&amp;L</b>
+            <span x-show="deskDay==null">Select a day to filter</span>
+            <button x-show="deskDay!=null" @click="deskDay=null" x-text="deskDate(deskDay)+' UTC · Clear ×'"></button>
+          </div>
+          <div class="desk-scroll" x-ref="deskScroll">
+            <div class="desk-bars" :style="{minWidth:deskRange*9+'px'}">
+              <template x-for="(d,i) in view.daily" :key="d.day">
+                <button :aria-pressed="deskDay===d.day" @click="deskDay=deskDay===d.day?null:d.day"
+                  :title="deskDate(d.day)+' UTC · '+d.count+' closed · '+fmtUsdSigned(d.net)"
+                  :aria-label="deskDate(d.day)+' UTC · '+d.count+' closed · '+fmtUsdSigned(d.net)">
+                  <i :style="{height:(d.net ? Math.max(2,Math.abs(d.net)/view.peak*47):1)+'%',background:d.net>0?'var(--pos)':d.net<0?'var(--neg)':'var(--border)',top:d.net>0?'auto':'50%',bottom:d.net>0?'50%':'auto'}"></i>
+                  <small x-show="deskRange===7 || i%5===0" x-text="deskDate(d.day)"></small>
+                </button>
+              </template>
+            </div>
+          </div>
+        </div>
+        <p class="desk-note" x-show="!view.total" x-text="view.rows.length?'Incomplete trade history · totals unavailable':'No active Freqtrade strategies in this mode'"></p>
+        <template x-for="row in view.rows" :key="row.bot.key">
+          <article class="desk-row">
+            <div><button @click="setTab('bot:'+row.bot.key)" x-text="row.bot.label+' ↗'"></button>
+              <span x-text="row.stats ? row.bot.venue : 'History unavailable'"></span></div>
+            <div><span>Closed</span><b x-text="row.stats?.count ?? '—'"></b></div>
+            <div><span>Gains</span><b x-text="fmtUsd(row.stats?.profit)"></b></div>
+            <div><span>Losses</span><b x-text="fmtUsd(row.stats?.loss)"></b></div>
+            <div><span>Net</span><b :class="row.stats?.net<0?'neg':row.stats?.net>0?'pos':''" x-text="fmtUsdSigned(row.stats?.net)"></b></div>
+            <div><span>Current scan</span><b x-text="row.bot.reachable ? readinessDetail(row.bot) : 'Feed unavailable'"></b></div>
+          </article>
+        </template>
+        <p class="desk-note">Open positions and their partial exits are excluded. Profit factor requires a loss. Current scans are independent of the selected date.</p>
+      </div>
+    </template>
+  </main>
 
   <!-- ══════════════ LIVE TAB ══════════════ -->
   <main class="tab-panel" x-show="tab === 'live'" x-cloak>
@@ -1225,7 +1300,7 @@
   // expose toMs so Alpine inline expressions can use it
   function toMs(ts) { return !ts ? 0 : ts > 1e12 ? ts : ts * 1000; }
 </script>
-<script src="/static/dashboard.js?v=49"></script>
+<script src="/static/dashboard.js?v=50"></script>
 <div class="chart-attribution"><a href="https://www.tradingview.com/" target="_blank" rel="noopener">Charts by TradingView</a> · <a href="/static/CHART-NOTICE.txt">Notice</a> · <a href="/static/CHART-LICENSE.txt">License</a></div>
 </body>
 </html>
