@@ -2214,6 +2214,29 @@ async def healthz():
     return {"ok": True, "last_poll": _cache.get("last_poll_finished_at")}
 
 
+def _krw_paper(path=Path("/var/lib/krw-paper/status.json")):
+    """Separate from Freqtrade bots, wallet accounting and historical simulations."""
+    try:
+        raw = json.loads(path.read_bytes())
+        if not isinstance(raw, dict) or raw.get("mode") != "paper":
+            return None
+        fields = ("at", "epoch", "market_at", "pending", "closed", "unavailable", "skipped")
+        if any(type(raw[k]) is not int or raw[k] < 0 for k in fields):
+            return None
+        now = int(time.time() * 1000)
+        if not (0 < raw["epoch"] <= raw["at"] <= now and 0 < raw["market_at"] <= raw["at"]):
+            return None
+        equity = raw["equity"]
+        if type(equity) not in (float, int) or not math.isfinite(equity):
+            return None
+        return {**{k: raw[k] for k in fields},
+                "return_pct": round((equity - 1) * 100, 3) if raw["closed"] else None,
+                "status": ("engine stale" if now - raw["at"] > 120_000 else
+                           "market feed stale" if now - raw["market_at"] > 600_000 else "monitoring")}
+    except (OSError, ValueError, KeyError, OverflowError):
+        return None
+
+
 @app.get("/api/state")
 async def api_state():
     """Full fleet snapshot.
@@ -2235,6 +2258,7 @@ async def api_state():
         "last_poll": _cache.get("last_poll_finished_at"),
         "poll_age_s": (time.time() - _cache["last_poll_finished_at"]) if _cache.get("last_poll_finished_at") else None,
         "bots": _served_bots(records),
+        "krw_paper": _krw_paper(),
         "errors": _cache.get("errors", {}),
         "epoch_records": {"errors": records.errors, "coverage": _epoch_coverage},
         # ── NEW ──────────────────────────────────────────────────────────────

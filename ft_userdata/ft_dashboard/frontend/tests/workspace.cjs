@@ -13,7 +13,12 @@ const fs=require('fs');const luminance=([r,g,b])=>{const [x,y,z]=[r,g,b].map(v=>
  await desk.locator('.desk-bars button').last().click();
  assert.equal(await desk.locator('.desk-summary strong').nth(1).textContent(),'0');
  await desk.getByRole('button',{name:'Paper',exact:true}).click();
- await desk.getByText('No active strategies in this mode').waitFor({state:'visible',timeout:2500});
+ await desk.getByText('No active Freqtrade strategies in this mode').waitFor({state:'visible',timeout:2500});
+ const paper=desk.getByRole('region',{name:'Prospective KRW simulation'});
+ assert.match(await paper.innerText(),/Telemetry unavailable/);
+ await page.evaluate(()=>{Alpine.$data(document.body).raw.krw_paper={status:'market feed stale',epoch:Date.now()-86400000,market_at:Date.now()-720000,pending:1,closed:2,skipped:0,unavailable:0,return_pct:3.2}});
+ await paper.getByText(/market feed stale/).waitFor({state:'visible',timeout:2500});
+ assert.match(await paper.innerText(),/3[.,]20%/);
  await page.goto('https://dashboard.test/');await page.reload();await page.waitForTimeout(1800);
  await page.locator('details.workspace-research').evaluate(el=>{el.open=true});await page.waitForTimeout(300);
  assert.match(await page.locator('main:visible .workspace-vitals').innerText(),/4 open positions · 1 entry pending/,'Pending entries are counted apart from positions');

@@ -325,3 +325,24 @@ def test_execution_days_keep_utc_boundaries_and_unknown_profit():
     assert daily["100"] == {"count": 2, "wins": 1, "profit": 4, "loss": 1}
     assert app._execution_days([], now) == {}
     assert app._execution_days([{"close_timestamp": now, "profit_abs": None}], now) is None
+
+
+def test_prospective_paper_heartbeat_is_distinct_from_market_poll(tmp_path, monkeypatch):
+    import json
+
+    path = tmp_path / "status.json"
+    assert app._krw_paper(path) is None
+    now = 1_800_000_000_000
+    monkeypatch.setattr(app.time, "time", lambda: now / 1000)
+    def read(**changes):
+        state = dict(mode="paper", at=now, epoch=now-86400000, market_at=now-5000,
+                     equity=1, pending=1, closed=0, unavailable=0, skipped=0, private="excluded")
+        path.write_text(json.dumps({**state, **changes}))
+        return app._krw_paper(path)
+    assert read()["return_pct"] is None
+    assert "private" not in read()
+    assert read(mode="live") is None
+    assert read(equity=float("nan")) is None
+    assert read(at=now-130000, market_at=now-140000)["status"] == "engine stale"
+    assert read(market_at=now-610000)["status"] == "market feed stale"
+    assert read(equity=1.034, closed=2)["return_pct"] == 3.4

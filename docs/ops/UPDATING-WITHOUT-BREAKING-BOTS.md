@@ -383,3 +383,34 @@ Walk through these every time you propose a change.
 
 If you find a NEW pattern that bit you, add it here so the next session
 doesn't relearn it the hard way.
+
+## Execution desk and KRW paper rollout (#294, operator only)
+
+For the release from 8dfa322 only. Use the full reviewed vps-deploy merge SHA. Run
+as ubuntu on main-instance during a quiet window. Review the release diff and
+preserve the previous image / SHA and current backups. The operator triggers
+this procedure. The script never changes modes, starts stopped strategies or
+sends trading requests. A position can still open between a check and a recreate.
+
+    cd ~/master-trader
+    git fetch origin vps-deploy
+    release=$(git rev-parse FETCH_HEAD)
+    git show "$release:scripts/rollout-execution-desk.sh" | bash -s -- --check
+    git show "$release:scripts/rollout-execution-desk.sh" | bash -s -- --apply "$release"
+
+The apply phase requires both checkouts on clean vps-deploy tracked files, an
+unchanged release head and fresh breaker observations. It updates both checkouts,
+builds the dashboard, enables the separate paper service and recreates the dashboard,
+dry ShortKeltner, live Keltner and live FundingFade one at a time. It checks the
+mode and state after each bot and the dashboard's paper heartbeat and three signal
+windows at the end. Verify manually with:
+
+    bash ~/master-trader/scripts/rollout-execution-desk.sh --verify
+
+If interrupted, inspect both revisions, live positions, breaker and service health
+before deciding whether to resume. Partial rollouts are possible. Never blindly
+rerun to restart healthy trading bots. Stop the optional simulator with
+`systemctl --user disable --now krw-open-paper.service`. Keep the journal. For
+dashboard or strategy rollback use the previous image or reviewed revert via
+the standard release path above, targeting only affected services. A failed
+verification does not authorize resetting the breaker or forcing a trade.

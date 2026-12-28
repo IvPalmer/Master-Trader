@@ -125,6 +125,20 @@
         </div>
       </div>
     </header>
+    <section class="desk-panel" x-show="deskPaper" aria-label="Prospective KRW simulation">
+      <div class="desk-row">
+        <div><b>KRW market open</b><span>Paper · Binance USD-M</span></div>
+        <div><span>Pending</span><b x-text="raw.krw_paper?.pending ?? '—'"></b></div>
+        <div><span>Settled</span><b x-text="raw.krw_paper?.closed ?? '—'"></b></div>
+        <div><span>Skipped</span><b x-text="raw.krw_paper?.skipped ?? '—'"></b></div>
+        <div><span>Return</span><b x-text="fmtPctSigned(raw.krw_paper?.return_pct)"></b></div>
+        <div><span>Market snapshot</span>
+          <b x-text="raw.krw_paper ? raw.krw_paper.status+' · '+fmtAge(Math.max(1,Math.floor((Date.now()-raw.krw_paper.market_at)/1000)))+' ago' : 'Telemetry unavailable'"></b>
+        </div>
+      </div>
+      <p class="desk-note">Separate simulation since <span x-text="raw.krw_paper ? new Date(raw.krw_paper.epoch).toISOString().slice(0,10) : '—'"></span> UTC ·
+        <span x-text="raw.krw_paper?.unavailable ?? '—'"></span> without contract data. Pending commitments settle after 24h. Excluded from totals below.</p>
+    </section>
     <template x-for="view in [desk]">
       <div class="desk-panel">
         <div class="desk-summary">
@@ -153,7 +167,7 @@
             </div>
           </div>
         </div>
-        <p class="desk-note" x-show="!view.total" x-text="view.rows.length?'Incomplete trade history · totals unavailable':'No active strategies in this mode'"></p>
+        <p class="desk-note" x-show="!view.total" x-text="view.rows.length?'Incomplete trade history · totals unavailable':'No active Freqtrade strategies in this mode'"></p>
         <template x-for="row in view.rows" :key="row.bot.key">
           <article class="desk-row">
             <div><button @click="setTab('bot:'+row.bot.key)" x-text="row.bot.label+' ↗'"></button>
