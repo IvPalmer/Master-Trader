@@ -88,3 +88,16 @@ def test_capacity_ties_cooldown_and_guard():
     assert results == pytest.approx([-6, -6, 1])
     assert capacity(initial, 1, 0, True) == pytest.approx([4, -6])
     assert capacity([event(t, "X", 102) for t in (0, 1, 2, 3)], 1, 0) == pytest.approx([2, 2])
+
+
+def test_tiered_stop_precedence_trail_and_roi():
+    from research.btc_veto.audit import tiered
+    path = [[i * 60000, 100, 99, 100, 101] for i in range(1440)]
+    path[720][-1] = 105
+    assert tiered(path, 0, 24, 15) == pytest.approx(4)
+    path[0][-1] = 106
+    assert tiered(path, 0, 24, 0) == pytest.approx(2.82)
+    path[0][-1] = 111
+    assert tiered(path, 0, 24, 0) == pytest.approx(10)
+    path[0][2] = 93
+    assert tiered(path, 0, 24, 0) == pytest.approx(-6)

@@ -59,7 +59,7 @@ def minutes(symbol, start, cutoff):
                                              endTime=end - 1, limit=1000))
         with urllib.request.urlopen("https://data-api.binance.vision/api/v3/klines?" + params,
                                    timeout=15) as response:
-            rows.extend([x[0], float(x[1]), float(x[3]), float(x[4])] for x in json.load(response))
+            rows.extend([x[0], float(x[1]), float(x[3]), float(x[4]), float(x[2])] for x in json.load(response))
         time.sleep(.12)
     return rows
 

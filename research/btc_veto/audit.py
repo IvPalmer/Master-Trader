@@ -50,7 +50,7 @@ def outcome(path, start, hours, stop, side_bps):
         raise ValueError("invalid open")
     floor = entry * (1 - stop)
     exit_price = None
-    for j, (ts, op, low, close) in enumerate(path[:count]):
+    for j, (ts, op, low, close, *_) in enumerate(path[:count]):
         if ts != start + j * 60000:
             return None
         if not all(isfinite(x) and x > 0 for x in (op, low, close)) or low > min(op, close):
@@ -61,7 +61,32 @@ def outcome(path, start, hours, stop, side_bps):
     return 100 * ((exit_price or close) / entry * (1 - fee) / (1 + fee) - 1)
 
 
-def capacity(events, hours, bps, reverse=False):
+def tiered(path, start, hours, bps):
+    """Keltner sensitivity through 24h. Old stop, ROI, then new trailing floor."""
+    if hours > 24:
+        raise ValueError("unsupported horizon")
+    raw = outcome(path, start, hours, .06, bps)
+    if raw is None:
+        return None
+    entry = path[0][1]
+    net = (1 - bps / 10000) / (1 + bps / 10000)
+    floor = .94 * entry
+    for j, (_, op, low, close, high) in enumerate(path[:hours * 60]):
+        if not isfinite(high) or high < max(op, close):
+            raise ValueError("invalid high")
+        roi = .10 if j < 360 else .07 if j < 720 else .04
+        if low <= floor:
+            return (min(op, floor) / entry * net - 1) * 100
+        if high * net >= entry * (1 + roi):
+            return roi * 100
+        if high * net > entry * 1.05:
+            floor = max(floor, high * .97)
+            if low <= floor:
+                return (floor / entry * net - 1) * 100
+    return raw
+
+
+def capacity(events, hours, bps, reverse=False, use_tiers=False):
     """Keltner sensitivity. Reserve a slot to horizon even after an early stop."""
     reserved = {}
     stops = []
@@ -77,12 +102,13 @@ def capacity(events, hours, bps, reverse=False):
                any(t - 72 * HOUR < prev <= t for prev in stops[:i])
                for i, t in enumerate(stops)):
             continue
-        result = outcome(path, start, hours, .06, bps)
+        result = (tiered(path, start, hours, bps) if use_tiers else
+                  outcome(path, start, hours, .06, bps))
         if result is None:
             continue
         reserved[symbol] = start + hours * HOUR
         accepted.append(result)
-        for ts, _, low, _ in path[:hours * 60]:
+        for ts, _, low, *_ in path[:hours * 60]:
             if low <= path[0][1] * .94:
                 stops.append(ts + 60000)
                 stops.sort()
@@ -146,6 +172,12 @@ def audit(bot, pairs, rates, paths):
                     groups["extra_remove_regime"].append(event)
     if bot == "k":
         for policy, events in policies.items():
+            for cost in (15, 30):
+                for reverse in (False, True):
+                    vals = capacity(events, 24, cost, reverse, use_tiers=True)
+                    print("tiered", policy, cost, "reverse", reverse, "n", len(vals),
+                          "mean%", round(mean(vals), 3) if vals else None,
+                          "ex_best%", round(mean(sorted(vals)[:-1]), 3) if len(vals) > 1 else None)
             for hours in (6, 24):
                 for reverse in (False, True):
                     results = capacity(events, hours, 15, reverse)

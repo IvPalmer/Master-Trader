@@ -14,7 +14,7 @@ python3 master-trader/research/btc_veto/audit.py btc-snapshot
 The second command is offline. The first two JSON files (ff, k) map symbols
 to chronological analyzed candles. rates.json contains BTC funding events in
 milliseconds and paths.jsonl contains [symbol, next open time, minutes] with
-[open time in ms, open, low, close] per minute. Freeze one snapshot per analysis.
+[open time in ms, open, low, close, high] per minute. Freeze one snapshot per analysis.
 Missing or incomplete minute paths stay out of the numerator. Inspect coverage
 before interpreting any group. The hourly sample is a reconstructed cache and
 can differ from what was available live, especially after a funding backfill.
@@ -44,3 +44,11 @@ stops inside 72 hours block further entries for 24 hours from the second stop.
 Compare alphabetical and reverse-alphabetical tie order at 15 bps per side.
 Only complete paths are eligible. This approximation is deliberately separate
 from the all-event groups and does not reproduce Freqtrade order execution.
+
+The separate tiered sensitivity uses the same reserved slots for 24 hours.
+The original stop takes precedence, then ROI of 10%, 7% from hour 6 or 4%
+from hour 12, then a 3% trail above 5% net gain. Assume a newly activated
+trail can hit inside its activation minute. The full-horizon low still counts
+toward the conservative stop cluster stress even if an earlier target hit.
+This is a sensitivity check, not a matching engine. ex_best% drops the largest
+single return after selection.
