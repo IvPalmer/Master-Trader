@@ -149,3 +149,46 @@ is idle between events (one `market/all` request every 5 min, one archive read e
 | date | source commit | by |
 |---|---|---|
 | 2026-11-05 18:54 UTC: installed, epoch 2026-11-05T18:54:28.399Z, archive cursors items_pk 1681 / rev_pk 2383, first market/all snapshot 300 KRW markets; 21 files hash-verified; code backup `~/backups/news_event_studies-code-pre249-20261105T1854Z.tgz` | main dcba075 (PR #249) | Claude |
+
+## Independent market-open execution simulator (#292)
+
+This experiment uses the first **observed** KRW market snapshot as its clock.
+It never edits this monitor's preregistered ledger, sends orders or feeds the live trigger.
+It models Binance USD-M perpetual shorts. A ticker match alone cannot establish contract
+identity across exchanges. Check symbol changes and redenominations before interpreting results.
+
+- Use the first eligible new KRW market per ticker with a preceding snapshot within 10 min
+  and a listing title observed in the preceding 6 h naming the token, excluding explicit
+  non-KRW attribution. A later announcement or revision cannot qualify an earlier snapshot.
+- Allow one full minute for processing, then sell at the next minute open. Buy back at
+  24 h or a 6% adverse move, using the worse of stop and gap open. Model 5 bp fee and
+  15 bp adverse slippage per side, and apply published funding using mark prices.
+  Stress uses 50 bp slippage per side. Stops use minute highs, with no intraminute order book.
+- Start with normalized equity of 1. Reserve 25% per position at 1x, maximum two.
+  Reinvest only settled proceeds. Drawdown is measured at settlements. No minimum sizes,
+  tick rounding, queue, liquidation or unrealized drawdown are modeled.
+- Historical: on the VPS run `python3 -B market_open_sim.py` from this directory.
+  Public GET requests retrieve 1m futures data and funding. A missing contract series
+  stays outside results. Gaps before exit or implausibly sparse funding stop scoring.
+  Compare fixed, compound, stressed and worst single event omission. This is exploratory.
+- Prospective: `market_open_paper.py` reads the existing two forward ledgers every 15 s.
+  It journals commitments before entry and settles using the same public data once
+  the 24h horizon is complete. It holds capacity until scoring, even for early stops or
+  absent symbols. Historical simulation instead knows when stops released capacity and
+  skips absent symbols at admission. Never pool these results. No backfill at startup.
+  A missed deadline after startup records a skip. A journal commit is a paper intent,
+  never a quote, fill or proof of liquidity.
+
+Operator rollout after release, from this directory, with the original forward monitor
+already running and its ledgers current:
+
+    systemctl --user link "$PWD/krw-open-paper.service"
+    systemctl --user daemon-reload
+    systemctl --user enable --now krw-open-paper.service
+    systemctl --user status krw-open-paper.service
+    journalctl --user -u krw-open-paper.service -n 20
+
+Confirm the mode is paper and the epoch is fresh in
+`~/.local/state/master-trader/krw-open-paper/paper.jsonl`. No API credentials required.
+Rollback with `systemctl --user disable --now krw-open-paper.service`; retain the journal
+for recovery. If data gaps prevent settlement, investigate the public source before restarting.
