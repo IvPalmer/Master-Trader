@@ -61,8 +61,37 @@ def outcome(path, start, hours, stop, side_bps):
     return 100 * ((exit_price or close) / entry * (1 - fee) / (1 + fee) - 1)
 
 
+def capacity(events, hours, bps, reverse=False):
+    """Keltner sensitivity. Reserve a slot to horizon even after an early stop."""
+    reserved = {}
+    stops = []
+    accepted = []
+    # Sort symbol ties before sorting by timestamp. No outcome-based priority.
+    ordered = sorted(events, key=lambda e: e[1], reverse=reverse)
+    for start, symbol, path in sorted(ordered, key=lambda e: e[0]):
+        if sum(t > start for t in reserved.values()) >= 2:
+            continue
+        if symbol in reserved and reserved[symbol] + 2 * HOUR > start:
+            continue
+        if any(t <= start < t + 24 * HOUR and
+               any(t - 72 * HOUR < prev <= t for prev in stops[:i])
+               for i, t in enumerate(stops)):
+            continue
+        result = outcome(path, start, hours, .06, bps)
+        if result is None:
+            continue
+        reserved[symbol] = start + hours * HOUR
+        accepted.append(result)
+        for ts, _, low, _ in path[:hours * 60]:
+            if low <= path[0][1] * .94:
+                stops.append(ts + 60000)
+                stops.sort()
+                break
+    return accepted
+
+
 def audit(bot, pairs, rates, paths):
-    warmup = 720 if bot == "ff" else 49
+    warmup = 720 if bot == "ff" else 200
     rates = sorted(rates)
     if any(t1 >= t2 for (t1, _), (t2, _) in zip(rates, rates[1:])) or any(
             not isfinite(rate) for _, rate in rates):
@@ -71,6 +100,7 @@ def audit(bot, pairs, rates, paths):
     recent = Counter()
     recent_events = []
     gate_hours = {}
+    policies = {"current": [], "no_gate": []}
     if not pairs or len({rows[-1]["__date_ts"] for rows in pairs.values() if rows}) != 1:
         raise ValueError("inconsistent snapshot")
     groups = defaultdict(list)
@@ -100,6 +130,10 @@ def audit(bot, pairs, rates, paths):
             if path and i + 1 < len(rows) and path[0][1] != rows[i+1]["open"]:
                 raise ValueError("minute and hourly open disagree")
             event = (start, path)
+            if bot == "k":
+                policies["no_gate"].append((start, symbol, path))
+                if not why:
+                    policies["current"].append((start, symbol, path))
             if i >= len(rows) - 50 and why:
                 recent_events.append(event)
             if not why:
@@ -110,6 +144,14 @@ def audit(bot, pairs, rates, paths):
                     groups["extra_sma50_only"].append(event)
                 if why == {"regime"}:
                     groups["extra_remove_regime"].append(event)
+    if bot == "k":
+        for policy, events in policies.items():
+            for hours in (6, 24):
+                for reverse in (False, True):
+                    results = capacity(events, hours, 15, reverse)
+                    print("slots", policy, hours, "reverse", reverse, "n", len(results),
+                          "mean%", round(mean(results), 3) if results else None,
+                          "ex_best%", round(mean(sorted(results)[:-1]), 3) if len(results) > 1 else None)
     print(bot, "gate open hours", sum(gate_hours.values()), "/", len(gate_hours))
     print(bot, "last 50 vetoes", dict(recent))
     groups["recent_veto"] = recent_events

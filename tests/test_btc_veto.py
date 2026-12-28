@@ -74,3 +74,17 @@ def test_disagreeing_gate_across_pairs():
     rows, rates = snapshot()
     with pytest.raises(ValueError, match="across pairs"):
         audit("ff", {"A": rows, "B": rows[:-1] + [dict(rows[-1], btc_gate=1)]}, rates, {})
+
+
+def test_capacity_ties_cooldown_and_guard():
+    from research.btc_veto.audit import capacity
+
+    def event(hour, symbol, price):
+        return (hour * HOUR, symbol, [
+            [hour * HOUR + i * 60000, 100, min(99, price), price] for i in range(60)])
+
+    initial = [event(0, "A", 93), event(0, "B", 93), event(0, "C", 104)]
+    results = capacity(initial + [event(4, "D", 102), event(25, "E", 101)], 1, 0)
+    assert results == pytest.approx([-6, -6, 1])
+    assert capacity(initial, 1, 0, True) == pytest.approx([4, -6])
+    assert capacity([event(t, "X", 102) for t in (0, 1, 2, 3)], 1, 0) == pytest.approx([2, 2])

@@ -19,7 +19,7 @@ Missing or incomplete minute paths stay out of the numerator. Inspect coverage
 before interpreting any group. The hourly sample is a reconstructed cache and
 can differ from what was available live, especially after a funding backfill.
 
-- Start after 720 hours for FundingFade and 49 for Keltner. Match the deployed
+- Start after 720 hours for FundingFade and 200 for Keltner. Match the deployed
   gate and entry on every candidate. Reject disagreement. Count simultaneous
   vetoes separately. The last 50 candles mirror the execution desk.
 - Compare current signals with additional vetoed events if removing only the
@@ -37,3 +37,10 @@ can differ from what was available live, especially after a funding backfill.
   justify promotion. A strategy backtest must use --timeframe-detail 1m with
   the actual pair list, fees, capital constraints and protections plus separate
   prospective evaluation before changing the live regime.
+
+The Keltner capacity sensitivity reserves two slots through each fixed horizon
+(even after an early stop), then applies a two-hour pair cooldown. Two observed
+stops inside 72 hours block further entries for 24 hours from the second stop.
+Compare alphabetical and reverse-alphabetical tie order at 15 bps per side.
+Only complete paths are eligible. This approximation is deliberately separate
+from the all-event groups and does not reproduce Freqtrade order execution.

@@ -68,7 +68,7 @@ def collect(folder):
     folder.mkdir(mode=0o700)
     events = set()
     cutoff = int(time.time() // 60) * 60000
-    for bot, container, warmup in (("ff", "ft-funding-fade", 720), ("k", "ft-keltner-bounce", 49)):
+    for bot, container, warmup in (("ff", "ft-funding-fade", 720), ("k", "ft-keltner-bounce", 200)):
         data = capture(container, SNAPSHOT)
         if not data or any(rows[-1]["__date_ts"] != cutoff // HOUR * HOUR - HOUR
                            for rows in data.values()):
