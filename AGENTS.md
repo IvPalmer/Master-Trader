@@ -7,6 +7,11 @@ Read docs/STATUS.md first, then `RUNTIME.md` before runtime work.
 
 This repository trades real money. Merging, testing and editing are agent work; live
 switches, allocation or key changes, fund movements and deploys are the operator's.
+An agent may execute a deploy only on the operator's explicit order naming that release
+(full SHA) and environment; the order covers that release alone, never later ones. It
+follows the runbook: fresh pre-checks, previous SHA and backups preserved, smallest
+tier, post-checks and the recorded outcome. Such an order never covers mode, allocation,
+key or fund changes, orders, breaker resets or services outside the release.
 
 ## Repository rules
 
