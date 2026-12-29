@@ -127,6 +127,7 @@ services:
       - python /freqtrade/user_data/configs/guard_db_mode.py --config /freqtrade/user_data/configs/FundingFadeV1.live.json && sleep 70 && exec freqtrade trade --logfile /freqtrade/user_data/logs/FundingFadeV1.log --config /freqtrade/user_data/configs/FundingFadeV1.live.json --strategy FundingFadeV1
 
   oi-trend-pullback:
+    profiles: ["archive-quant"]
     image: freqtradeorg/freqtrade@sha256:50720a4af314a812be2cfbf5cc6331c63e9332b06f3f4372241f54bc61a35486
     restart: always
     container_name: ft-oi-trend-pullback
@@ -166,6 +167,7 @@ services:
   # Palmer's personal Telegram session with the insiders work; restart only
   # after coordinating + a Telethon upgrade.
   killers-receiver:
+    profiles: ["archive-copy"]
     # FastAPI executor: receives classified channel events from killers_bot
     # observer (running on host via systemd/nohup) → maps to Freqtrade REST
     # /forceenter & /forceexit against ft-killers-scalp.
@@ -237,6 +239,8 @@ services:
       # 2026-10-14, operator: 3. Signals are correlated alt longs that stop
       # out together; 3 x $6 bounds open planned risk to ~$18.
       KILLERS_MAX_OPEN: "3"
+      # #309: retain existing simulated exit handling while winding down.
+      KILLERS_DRAIN_ONLY: "true"
       # 2026-09-23, operador: nao perder sinal por posicao abaixo do minimo da
       # venue. So as entradas pequenas demais sobem ate o minimo ($11,30); as
       # normais seguem no risco de KILLERS_RISK_USD. KILLERS_MAX_BUMP_RISK_USD
@@ -277,6 +281,7 @@ services:
       - ft-killers-scalp
 
   ft-killers-scalp:
+    profiles: ["archive-copy"]
     # Hyperliquid forward bot. Pass-through strategy: all entries + exits are
     # driven by killers-receiver via REST. One dedicated API wallet per bot
     # avoids nonce contention and makes revocation independent.
@@ -344,6 +349,7 @@ services:
         exec freqtrade trade --logfile /freqtrade/user_data/logs/KillersScalpV1.log --config /freqtrade/user_data/configs/KillersScalpV1.json --strategy KillersScalpV1
 
   ft-short-keltner-hl-live:
+    profiles: ["archive-quant"]
     # Autonomous Hyperliquid strategy on its own funded master account.  The
     # account separation is intentional: HL sub-accounts require $100k volume,
     # while independent master accounts keep positions and margin isolated now.
@@ -543,6 +549,7 @@ services:
     restart: unless-stopped
     container_name: ft-metrics-exporter
     environment:
+      PAPER_ARCHIVE_STAGE: ${PAPER_ARCHIVE_STAGE:-none}
       <<: *a3
       FREQTRADE__API_SERVER__USERNAME: ${FREQTRADE__API_SERVER__USERNAME}
       FREQTRADE__API_SERVER__PASSWORD: ${FREQTRADE__API_SERVER__PASSWORD}
@@ -596,6 +603,7 @@ services:
       - default
       - dokploy-network
     environment:
+      PAPER_ARCHIVE_STAGE: ${PAPER_ARCHIVE_STAGE:-none}
       ACCOUNT_HEALTH_FILE: /var/lib/account-health/account_health.json
       <<: *a3
       # Receiver ingress bearer — the dashboard reads /ingress, which is now

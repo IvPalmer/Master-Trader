@@ -192,3 +192,27 @@ Confirm the mode is paper and the epoch is fresh in
 `~/.local/state/master-trader/krw-open-paper/paper.jsonl`. No API credentials required.
 Rollback with `systemctl --user disable --now krw-open-paper.service`; retain the journal
 for recovery. If data gaps prevent settlement, investigate the public source before restarting.
+
+### KRW Hyperliquid candidate (#310)
+
+This execution rehearsal uses its own dry-run database and fixed 50 simulated
+USDC per entry with two slots. The paper equity experiment continues separately.
+No API key, forced entry, wallet, notification service or order route is shared
+with UpbitFadeLiveV1. No live mode is enabled.
+
+The feed process runs `python3 -B market_open_feed.py` from this directory
+on the VPS with the forward ledgers already populated. It writes a private
+dedup journal and a public pair schedule in
+`~/.local/state/master-trader/krw-open-hl/public`. Mount only the public
+directory read-only at `/var/lib/krw-open` in an isolated Freqtrade
+environment using KRWMarketOpenV1.json. The pinned RemotePairList removes
+the literal file:/// prefix, so four slashes preserve an absolute path.
+No historical notice qualifies on first startup. The next-minute decision
+requires a matching short tag, timely schedule and no earlier trade for
+the token. A listed symbol is not proof of an active matching perpetual
+at an earlier date. Check contract identities and venue precision separately.
+
+The historical study uses Binance candles. Hyperliquid performance, actual
+entry depth, stop placement and overlap with the existing Upbit pilot remain
+unverified. Do not pool these cohorts. An operator rollout would require
+a separate account decision, an exposure limit and explicit release scope.

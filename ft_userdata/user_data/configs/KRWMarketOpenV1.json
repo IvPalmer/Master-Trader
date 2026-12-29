@@ -1,0 +1,85 @@
+{
+  "_note": "Isolated execution rehearsal. Fixed simulated 50 USDC stake, no live allocation.",
+  "dry_run": true,
+  "dry_run_wallet": 200,
+  "cancel_open_orders_on_exit": true,
+  "trading_mode": "futures",
+  "margin_mode": "isolated",
+  "liquidation_buffer": 0.05,
+  "stake_currency": "USDC",
+  "stake_amount": 50,
+  "tradable_balance_ratio": 0.99,
+  "fiat_display_currency": "",
+  "max_open_trades": 2,
+  "amount_reserve_percent": 0.05,
+  "unfilledtimeout": {
+    "entry": 10,
+    "exit": 10,
+    "exit_timeout_count": 0,
+    "unit": "minutes"
+  },
+  "entry_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0,
+    "check_depth_of_market": {
+      "enabled": false,
+      "bids_to_ask_delta": 1
+    }
+  },
+  "exit_pricing": {
+    "price_side": "other",
+    "use_order_book": true,
+    "order_book_top": 1
+  },
+  "order_types": {
+    "entry": "market",
+    "exit": "market",
+    "emergency_exit": "market",
+    "force_exit": "market",
+    "force_entry": "market",
+    "stoploss": "limit",
+    "stoploss_on_exchange": false,
+    "stoploss_on_exchange_interval": 60,
+    "stoploss_on_exchange_limit_ratio": 0.95
+  },
+  "exchange": {
+    "name": "hyperliquid",
+    "walletAddress": "",
+    "privateKey": "",
+    "ccxt_config": {
+      "options": {
+        "fetchMarkets": {
+          "types": [
+            "swap"
+          ]
+        },
+        "hip3TokensByName": {},
+        "cachedCurrenciesById": {}
+      }
+    },
+    "ccxt_async_config": {},
+    "pair_whitelist": [
+      "BTC/USDC:USDC"
+    ],
+    "pair_blacklist": []
+  },
+  "pairlists": [
+    {
+      "method": "RemotePairList",
+      "pairlist_url": "file:////var/lib/krw-open/entries.json",
+      "number_assets": 20,
+      "refresh_period": 10,
+      "keep_pairlist_on_failure": false
+    }
+  ],
+  "bot_name": "KRWMarketOpenV1",
+  "initial_state": "running",
+  "force_entry_enable": false,
+  "internals": {
+    "process_throttle_secs": 5
+  },
+  "db_url": "sqlite:////freqtrade/user_data/tradesv3.dryrun.KRWMarketOpenV1.sqlite",
+  "strategy": "KRWMarketOpenV1"
+}

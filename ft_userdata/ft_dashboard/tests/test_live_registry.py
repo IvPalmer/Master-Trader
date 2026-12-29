@@ -67,3 +67,11 @@ def test_strategy_kinds_distinguish_copiers_from_autonomous_bots():
     assert bots["killers-ft"]["strategy_kind"] == "copy-trader"
     assert bots["short-keltner-hl"]["strategy_kind"] == "autonomous-quant"
     assert bots["oi-trend"]["strategy_kind"] == "autonomous-quant"
+
+
+def test_archive_retains_copy_executor_until_its_own_cutover():
+    from app import _after_paper_archive
+    live = {"fundingfade", "keltner", "upbit-fade-hl"}
+    assert _after_paper_archive(BOTS, "none") == BOTS
+    assert {b["key"] for b in _after_paper_archive(BOTS, "quant")} == live | {"killers-ft"}
+    assert {b["key"] for b in _after_paper_archive(BOTS, "all")} == live
