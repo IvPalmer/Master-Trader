@@ -229,16 +229,29 @@ BOTS: list[dict[str, Any]] = [
 ]
 
 # Keep reporting the old fleet until the corresponding runtime cutover is complete.
-def _after_paper_archive(bots, stage):
+def _after_paper_archive(bots, stage, krw=False):
     if stage not in ("quant", "all"):
         return bots
     archived = {"oi-trend", "short-keltner-hl"}
     if stage == "all":
         archived.add("killers-ft")
-    return [bot for bot in bots if bot["key"] not in archived]
+    remaining = [bot for bot in bots if bot["key"] not in archived]
+    if stage == "all" and krw:
+        remaining.append({
+            "key": "krw-open-hl", "name": "KRWMarketOpenV1", "label": "krw-open-hl",
+            "url": "http://ft-krw-open:8080", "container": "ft-krw-open",
+            "freqtrade_ui": None, "account_group": "hyperliquid-killers",
+            "strategy_kind": "autonomous-quant", "venue": "hyperliquid",
+            "wallet_env": "HYPERLIQUID_KILLERS_WALLET_ADDRESS",
+            "epoch_label": "KRW market open", "strategy_version": "KRWMarketOpenV1",
+            "entry_gate_label": "KRW market open · first 30 seconds",
+            "observational": True, "no_baseline": True, "baseline": None,
+        })
+    return remaining
 
 
-BOTS = _after_paper_archive(BOTS, os.getenv("PAPER_ARCHIVE_STAGE"))
+BOTS = _after_paper_archive(BOTS, os.getenv("PAPER_ARCHIVE_STAGE"),
+                            os.getenv("KRW_OPEN_ENABLED") == "true")
 
 # Exits that Freqtrade's API does not report: each strategy's custom_exit()
 # time rules and dataframe exit signals. The ROI table, stoploss and trailing
@@ -268,6 +281,11 @@ STRATEGY_EXIT_RULES: dict[str, dict[str, Any]] = {
     # Its 24 h time exit is the ROI table, which /show_config reports.
     "upbit-fade-hl": {"strategy": "UpbitFadeLiveV1", "rules": [], "exit_signals": False},
 }
+
+if any(bot["key"] == "krw-open-hl" for bot in BOTS):
+    STRATEGY_EXIT_RULES["krw-open-hl"] = {
+        "strategy": "KRWMarketOpenV1", "rules": [], "exit_signals": False,
+    }
 
 
 def _exit_policy(cfg: dict | None, bot_key: str) -> dict:
@@ -687,6 +705,7 @@ SERVICE_API_SLUGS = {
     "ft-oi-trend-pullback": "OITREND",
     "oi-trend-pullback": "OITREND",
     "ft-killers-scalp": "KILLERS",
+    "ft-krw-open": "KILLERS",
     "ft-short-keltner-hl-live": "SHORTKELTNER",
     "ft-upbit-fade-hl": "UPBITFADE",
 }
