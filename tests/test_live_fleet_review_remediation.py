@@ -520,7 +520,7 @@ def test_keltner_challenger_matches_live_universe_but_refuses_live(monkeypatch):
         assert paper[key] == live[key]
     assert paper["dry_run"] and ".dryrun." in paper["db_url"]
     assert not paper["order_types"]["stoploss_on_exchange"]
-    assert not any(paper[k]["enabled"] for k in ("webhook", "api_server", "telegram"))
+    assert not any(k in paper for k in ("webhook", "api_server", "telegram"))
     candidate.order_types = paper["order_types"]
     for mode in ("backtest", "dry_run"):
         candidate.config = dict(paper, runmode=SimpleNamespace(value=mode))

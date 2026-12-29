@@ -93,15 +93,6 @@
       "method": "StaticPairList"
     }
   ],
-  "webhook": {
-    "enabled": false
-  },
-  "telegram": {
-    "enabled": false
-  },
-  "api_server": {
-    "enabled": false
-  },
   "bot_name": "KeltnerBounceUngated",
   "initial_state": "running",
   "force_entry_enable": false,
