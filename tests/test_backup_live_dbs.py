@@ -51,7 +51,7 @@ def _wal_db(path: Path, rows: int) -> sqlite3.Connection:
 def fleet(tmp_path):
     vols = tmp_path / "volumes"
     data = {v: vols / f"{PROJECT}_{v}" / "_data" for v in
-            ("ft_user_data", "killers_receiver_state", "insiders_receiver_state")}
+            ("ft_user_data", "krw_data", "killers_receiver_state", "insiders_receiver_state")}
     open_conns = [
         _wal_db(data["ft_user_data"] / "tradesv3.live.KillersScalpV1.hyperliquid.sqlite", 5),
         _wal_db(data["ft_user_data"] / "tradesv3.dryrun.OITrendPullbackV1.sqlite", 3),
@@ -59,6 +59,7 @@ def fleet(tmp_path):
         # Retired with the Insiders stack (#216). The volume is still on the
         # host, but the run must no longer pick it up or require it.
         _wal_db(data["insiders_receiver_state"] / "receiver-hyperliquid.sqlite", 2),
+        _wal_db(data["krw_data"] / "tradesv3.live.KRWMarketOpenV1.sqlite", 6),
     ]
     # Not databases the run should pick up.
     (data["ft_user_data"] / "logs").mkdir()
@@ -98,10 +99,12 @@ def test_backs_up_every_volume_consistently_while_writers_are_open(bk, fleet, tm
         "ft_user_data/tradesv3.live.KillersScalpV1.hyperliquid.sqlite",
         "killers_bot/state.sqlite",
         "killers_receiver_state/receiver-hyperliquid.sqlite",
+        "krw_data/tradesv3.live.KRWMarketOpenV1.sqlite",
     ]
     assert (run / "ft_user_data" / "epoch-records" / "bot-a.live-r1.json").read_text() == '{"schema": 1}'
     expected_rows = {"ft_user_data/tradesv3.live.KillersScalpV1.hyperliquid.sqlite": 5,
                      "killers_receiver_state/receiver-hyperliquid.sqlite": 7,
+                     "krw_data/tradesv3.live.KRWMarketOpenV1.sqlite": 6,
                      "killers_bot/state.sqlite": 4}
     for entry in manifest["files"]:
         if not entry["name"].endswith(".sqlite"):

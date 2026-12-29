@@ -189,6 +189,7 @@ def test_status_is_world_readable_and_runs_are_private(archive_db, tmp_path):
 
 def _live_layout(root):
     for volume, name in (("ft_user_data", "tradesv3.live.X.sqlite"),
+                         ("krw_data", "tradesv3.live.KRWMarketOpenV1.sqlite"),
                          ("killers_receiver_state", "r.sqlite")):
         data = root / f"proj_{volume}" / "_data"
         data.mkdir(parents=True)
@@ -211,7 +212,7 @@ def test_archive_failure_leaves_live_backup_untouched(archive_db, tmp_path):
                       "--no-upload", "--no-alert"]) == 0
     live_runs = _runs(live_dest)
     assert len(live_runs) == 1
-    assert len(json.loads((live_runs[0] / "MANIFEST.json").read_text())["files"]) == 2
+    assert len(json.loads((live_runs[0] / "MANIFEST.json").read_text())["files"]) == 3
     assert not list(live_dest.rglob("archive.sqlite.gz"))
 
     with open(live_dest / ".lock", "w") as lock:
