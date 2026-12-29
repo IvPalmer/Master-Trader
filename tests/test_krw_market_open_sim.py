@@ -64,3 +64,77 @@ def test_paper_persists_admission_and_reinvests_only_after_settlement(tmp_path):
     assert restarted.get("decision:DDD")["stake"] == .25 * status["equity"] > .25
     assert restarted.get("decision:EEE")["reason"] == "late"
     assert restarted.get("decision:CCC")["reason"] == "capacity"
+
+
+def test_hl_feed_replays_prospectively_and_survives_restart(tmp_path):
+    from market_open_feed import snapshot
+
+    path = tmp_path / "events.jsonl"
+    ledger = sim.ul.Ledger(path)
+    start = 20 * sim.MIN
+    pair = "AAA/USDC:USDC"
+    events = [("AAA", start)]
+    assert not snapshot(ledger, events, 1, 1)["starts"]
+    early = snapshot(ledger, events, start-20000, start-30000)
+    assert early["starts"] == {pair: start}
+    reopened = sim.ul.Ledger(path)
+    assert snapshot(reopened, events, start, start)["observed"] == {pair: start-20000}
+    assert not snapshot(reopened, events, start+30000, start)["starts"]
+    assert not snapshot(reopened, events, start, 1)["starts"]
+    assert not snapshot(sim.ul.Ledger(tmp_path / "fresh"), events, start, start)["starts"]
+
+
+def test_hl_candidate_emits_only_the_preceding_closed_candle(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+    import pandas as pd
+    from test_upbit_fade_live_bot import _stubs, FT
+    import importlib.util
+
+    config = json.loads((FT / "user_data/configs/KRWMarketOpenV1.json").read_text())
+    with _stubs():
+        spec = importlib.util.spec_from_file_location(
+            "krw_test", FT / "user_data/strategies/KRWMarketOpenV1.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    # The pinned RemotePairList removes the entire file:/// prefix.
+    assert config["pairlists"][0]["pairlist_url"].removeprefix("file:///") == str(mod.FEED)
+    assert config["dry_run"] and not config["force_entry_enable"]
+    assert ".dryrun." in config["db_url"]
+    obj = mod.KRWMarketOpenV1()
+    obj.config = config
+    obj.order_types = config["order_types"]
+    obj.bot_start()
+    assert obj.stoploss == -.06 and obj.minimal_roi["1440"] == -1
+    pair = "XYZ/USDC:USDC"
+    feed = tmp_path / "entries.json"
+    monkeypatch.setattr(mod, "FEED", feed)
+    start = 1_800_000_000_000
+    snapshot = dict(epoch=start-300000, at=start, pairs=[pair],
+                    starts={pair: start}, observed={pair: start-60000})
+    feed.write_text(json.dumps(snapshot))
+    t = pd.Timestamp(start, unit="ms", tz="UTC")
+    frame = pd.DataFrame({"date": pd.date_range(end=t, periods=3, freq="min"), "volume": 1})
+    data = obj.populate_entry_trend(frame, {"pair": pair})
+    assert data.enter_short.tolist() == [0, 1, 0]
+    tag = data.enter_tag.iloc[1]
+    prior = []
+    mod.Trade = SimpleNamespace(get_trades_proxy=lambda **_: prior)
+
+    def accept(now=t, side="short"):
+        return obj.confirm_trade_entry(pair, "market", 1, 1, "GTC", now, tag, side)
+
+    assert accept() and not accept(side="long")
+    assert not accept(t - pd.Timedelta(seconds=1))
+    assert not accept(t + pd.Timedelta(seconds=30))
+    prior.append(object())
+    assert not accept()
+    prior.clear()
+    feed.write_text(json.dumps(dict(snapshot, at=start-31000)))
+    assert not accept()
+    feed.write_text("invalid")
+    assert not accept()
+    assert not obj.populate_entry_trend(data, {"pair": pair}).enter_short.any()
+    obj.config["dry_run"] = False
+    with pytest.raises(RuntimeError):
+        obj.bot_start()
