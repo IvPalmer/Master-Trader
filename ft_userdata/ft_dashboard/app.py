@@ -228,6 +228,18 @@ BOTS: list[dict[str, Any]] = [
     },
 ]
 
+# Keep reporting the old fleet until the corresponding runtime cutover is complete.
+def _after_paper_archive(bots, stage):
+    if stage not in ("quant", "all"):
+        return bots
+    archived = {"oi-trend", "short-keltner-hl"}
+    if stage == "all":
+        archived.add("killers-ft")
+    return [bot for bot in bots if bot["key"] not in archived]
+
+
+BOTS = _after_paper_archive(BOTS, os.getenv("PAPER_ARCHIVE_STAGE"))
+
 # Exits that Freqtrade's API does not report: each strategy's custom_exit()
 # time rules and dataframe exit signals. The ROI table, stoploss and trailing
 # settings come from the running bot's /show_config instead. Keyed by bot key;
