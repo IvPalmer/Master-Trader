@@ -10,9 +10,14 @@ This repository trades real money. Merging, testing and editing are agent work.
 **Operator actions** are the operator's by default: deploys, live-mode switches,
 allocation and stake changes, orders and order cancels, fund movements, exchange-key
 changes and breaker resets. An agent carries one out only on the operator's explicit
-instruction, his own message in the session, naming that action, its environment and
-its scope (a deploy names the full release SHA). Given it, the agent executes the action
-itself, without asking him to confirm the same instruction again, under the runbook:
+instruction, his own message in the session, identifying that action, its environment
+and its scope. Natural language suffices when the immediate context makes the release
+and environment unambiguous: “pode subir” immediately after proposing release #317
+for the VPS authorizes that rollout. The operator need not supply a hash or an exact
+phrase. Before execution, the agent resolves, verifies and records the full reviewed
+release SHA; branch protection, checks and rollback requirements still apply. Clarify
+only material ambiguity about the action, environment or scope. Given it, the agent
+executes the action itself, without asking him to confirm the same instruction again, under the runbook:
 fresh pre-checks, previous SHA, state and backups preserved, smallest tier, post-checks
 and the recorded outcome. It stops and reports when a pre-check fails or the live state
 differs from what he named.
