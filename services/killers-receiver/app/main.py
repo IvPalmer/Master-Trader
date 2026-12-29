@@ -3206,6 +3206,8 @@ async def _process_event_inner(payload: EventPayload, phase2_locked=False):
         return {"action": "ignored", "reason": "chat"}
 
     if kind == "open":
+        if os.environ.get("KILLERS_DRAIN_ONLY", "false").lower() == "true":
+            return {"action": "skipped", "reason": "drain_only"}
         # #64: checked here to skip the pricing work, and again right before
         # the position INSERT (no await between that check and the INSERT).
         edited = _open_edit_refusal(conn, msg_id, kind)

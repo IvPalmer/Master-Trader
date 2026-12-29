@@ -417,3 +417,10 @@ if __name__ == "__main__":
             print(f"  {name}: {e}")
         sys.exit(1)
     print(f"\n{len(funcs)} tests passed")
+
+
+def test_drain_blocks_new_open_before_pricing(monkeypatch, tmp_path):
+    _setup(str(tmp_path / "drain.sqlite"), max_slip=3.0, limit_in_zone=True)
+    monkeypatch.setenv("KILLERS_DRAIN_ONLY", "true")
+    result = asyncio.run(receiver_main._process_event_inner(_arb_long()))
+    assert result == {"action": "skipped", "reason": "drain_only"}

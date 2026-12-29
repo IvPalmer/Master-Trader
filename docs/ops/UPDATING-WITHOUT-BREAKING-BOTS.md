@@ -417,3 +417,30 @@ rerun to restart healthy trading bots. Stop the optional simulator with
 dashboard or strategy rollback use the previous image or reviewed revert via
 the standard release path above, targeting only affected services. A failed
 verification does not authorize resetting the breaker or forcing a trade.
+
+## Retiring the three paper executors (#309)
+
+Default Compose startup excludes two explicitly selectable profiles. A profile
+does not stop a running container. Do not run an untargeted stack update.
+Before switching monitoring, preserve the previous SHA, WAL-safe database
+backups, and paper epoch receipts. Check each executor's own show_config and
+status again. Halt this procedure on any live mode, API failure or mode drift.
+
+1. With OI and ShortKeltner dry and flat, stop only those two paper services
+   (profile `archive-quant`). Keep volumes. Independently confirm the containers
+   are down. Only then set `PAPER_ARCHIVE_STAGE=quant` for dashboard and exporter.
+2. With Killers confirmed paper, target only the receiver in `archive-copy`
+   for the drain-only build. Leave the bot, observer and exit handlers running.
+   Verify open signals receive `drain_only`. Previously accepted orders can still
+   fill. Do not force-close, cancel or erase records. Reconcile open orders,
+   partial exits and unresolved receiver requests before ending the epoch.
+3. Once flat with no remaining orders or unresolved submissions, archive the
+   final receipts, disconnect the observer's receiver output, stop only the
+   receiver and Killers bot and confirm both are down. Only then set
+   `PAPER_ARCHIVE_STAGE=all`. Keep the gateway and Upbit services running.
+
+At each stage recreate only the changed services individually with `--no-deps`.
+Check dashboard and exporter membership, all three live modes, breaker freshness
+and unchanged sibling uptimes. Roll monitoring back to `none` before restoring
+any archived services. Verify paper configuration before any restart. Historical
+scripts for #296 require the old fleet and must not be reused after retirement.
