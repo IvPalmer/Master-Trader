@@ -1566,3 +1566,13 @@ def test_paper_archive_stages_keep_live_coverage(exporter, monkeypatch):
                             ("quant", live | {"KillersScalpV1"}), ("all", live)]:
         monkeypatch.setenv("PAPER_ARCHIVE_STAGE", stage)
         assert {b["strategy"] for b in exporter._load_bots_config()} == expected
+
+
+def test_krw_reuses_one_capital_owner_only_after_archive(exporter, monkeypatch):
+    monkeypatch.setenv("KRW_OPEN_ENABLED", "true")
+    for stage, service in [("quant", "ft-killers-scalp"), ("all", "ft-krw-open")]:
+        monkeypatch.setenv("PAPER_ARCHIVE_STAGE", stage)
+        owners = [bot for bot in exporter._load_bots_config()
+                  if bot["capital_account"] == "hyperliquid-killers"]
+        assert [bot["service"] for bot in owners] == [service]
+        assert owners[0]["capital_owner"]
