@@ -1549,3 +1549,30 @@ def test_removing_a_retained_account_rebases_the_peak_by_its_equity(exporter, mo
     assert exporter._portfolio_peak == pytest.approx(310.0), "peak shifted by the $100 that left"
     assert after["drawdown_pct"] == pytest.approx(10 / 310 * 100)
     assert stopped == [], "a 3.2% drawdown halts nothing"
+
+
+def test_paper_archive_stages_keep_live_coverage(exporter, monkeypatch):
+    import yaml
+    services = yaml.safe_load((FT_DIR / "docker-compose.prod.yml").read_text())["services"]
+    for service in ("oi-trend-pullback", "ft-short-keltner-hl-live"):
+        assert services[service]["profiles"] == ["archive-quant"]
+    for service in ("killers-receiver", "ft-killers-scalp"):
+        assert services[service]["profiles"] == ["archive-copy"]
+    for service in ("ft-dashboard", "metrics-exporter"):
+        assert services[service]["environment"]["PAPER_ARCHIVE_STAGE"] == "${PAPER_ARCHIVE_STAGE:-none}"
+    live = {"FundingFadeV1", "KeltnerBounceV1", "UpbitFadeLiveV1"}
+    quant = {"OITrendPullbackV1", "ShortKeltnerV2HL"}
+    for stage, expected in [("none", live | quant | {"KillersScalpV1"}),
+                            ("quant", live | {"KillersScalpV1"}), ("all", live)]:
+        monkeypatch.setenv("PAPER_ARCHIVE_STAGE", stage)
+        assert {b["strategy"] for b in exporter._load_bots_config()} == expected
+
+
+def test_krw_reuses_one_capital_owner_only_after_archive(exporter, monkeypatch):
+    monkeypatch.setenv("KRW_OPEN_ENABLED", "true")
+    for stage, service in [("quant", "ft-killers-scalp"), ("all", "ft-krw-open")]:
+        monkeypatch.setenv("PAPER_ARCHIVE_STAGE", stage)
+        owners = [bot for bot in exporter._load_bots_config()
+                  if bot["capital_account"] == "hyperliquid-killers"]
+        assert [bot["service"] for bot in owners] == [service]
+        assert owners[0]["capital_owner"]

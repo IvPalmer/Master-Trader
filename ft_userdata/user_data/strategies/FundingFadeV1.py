@@ -81,6 +81,17 @@ logger = logging.getLogger(__name__)
 FUNDING_DIR = Path("/freqtrade/user_data/data/binance/funding")
 
 
+def _read_funding(path: Path) -> DataFrame:
+    """Validate a complete refresh before it can replace a usable cache entry."""
+    events = pd.read_feather(path)[["date", "funding_rate"]].copy()
+    events["date"] = pd.to_datetime(events["date"], utc=True)
+    events["funding_rate"] = pd.to_numeric(events["funding_rate"], errors="raise").astype(float)
+    if (events.empty or events["date"].isna().any() or events["date"].duplicated().any()
+            or not np.isfinite(events["funding_rate"]).all()):
+        raise ValueError("empty, ambiguous or invalid funding events")
+    return events.sort_values("date", ignore_index=True)
+
+
 class FundingFadeV1(IStrategy):
     INTERFACE_VERSION: int = 3
 
@@ -295,8 +306,7 @@ class FundingFadeV1(IStrategy):
         cls = type(self)
         if cls._btc_funding_30d_series is None or cls._btc_funding_30d_mtime_ns != mtime_ns:
             try:
-                fdf = pd.read_feather(path).sort_values("date").reset_index(drop=True)
-                fdf["date"] = pd.to_datetime(fdf["date"], utc=True)
+                fdf = _read_funding(path)
                 roll = fdf["funding_rate"].rolling(
                     self.btc_regime_funding_lookback_events, min_periods=10
                 ).mean()
@@ -375,16 +385,15 @@ class FundingFadeV1(IStrategy):
             return self._align_to_dataframe(cached[1], dataframe, pair)
 
         try:
-            fdf = pd.read_feather(path)
-            fdf["ts"] = fdf["date"].apply(lambda x: x.timestamp())
-            fdf = fdf.sort_values("ts").reset_index(drop=True)
+            fdf = _read_funding(path)
+            aligned = self._align_to_dataframe(fdf, dataframe, pair)
             self._funding_cache[pair] = (mtime_ns, fdf)
-            latest = pd.to_datetime(fdf["ts"].iloc[-1], unit="s", utc=True) if len(fdf) else None
+            latest = fdf["date"].iloc[-1]
             logger.info(
                 "Funding data loaded for %s: %d rows, latest %s (mtime %d)",
                 pair, len(fdf), latest, mtime_ns,
             )
-            return self._align_to_dataframe(fdf, dataframe, pair)
+            return aligned
         except Exception as e:
             # Do NOT cache the failure. Next call retries the read so a transient
             # filesystem hiccup (mid-write, NFS glitch) doesn't poison signals.
@@ -424,15 +433,18 @@ class FundingFadeV1(IStrategy):
     def _align_to_dataframe(self, funding_df, dataframe, pair: str = "?") -> pd.Series:
         if funding_df is None or funding_df.empty:
             return pd.Series(np.nan, index=dataframe.index)
-        pair_ts = dataframe["date"].apply(lambda x: x.timestamp()).values
-        funding_ts = funding_df["ts"].values
+        # Explicit units keep pandas 2/3 and mixed feather resolutions comparable.
+        pair_ts = dataframe["date"].to_numpy(dtype="datetime64[ns]")
+        funding_ts = funding_df["date"].to_numpy(dtype="datetime64[ns]")
         funding_rates = funding_df["funding_rate"].values
         # searchsorted-right - 1 finds the last funding event at-or-before each
         # bar. For bars predating any funding (idx == -1) we must return NaN —
         # the prior implementation clipped to 0 and assigned the first funding
         # value, creating lookahead at the start of backtests.
         idx = np.searchsorted(funding_ts, pair_ts, side="right") - 1
-        result = np.where(idx >= 0, funding_rates[np.clip(idx, 0, len(funding_rates) - 1)], np.nan)
+        valid = (idx >= 0) & ~np.isnat(pair_ts)
+        result = np.full(len(pair_ts), np.nan)
+        result[valid] = funding_rates[idx[valid]]
 
         # Guard F2 (2026-07-31): per-pair staleness fail-closed.
         #
@@ -459,10 +471,8 @@ class FundingFadeV1(IStrategy):
         # Threshold rationale is at the _STALE_FUNDING_HOURS definition: it
         # detects a dead refresh pipeline and sits above the ~9.2h healthy
         # ceiling, so normal operation is never blocked.
-        selected_ts = np.where(
-            idx >= 0, funding_ts[np.clip(idx, 0, len(funding_ts) - 1)], np.nan
-        )
-        stale_mask = (pair_ts - selected_ts) > self._STALE_FUNDING_HOURS * 3600
+        age = pair_ts - funding_ts[idx]
+        stale_mask = valid & (age > np.timedelta64(self._STALE_FUNDING_HOURS, "h"))
         if stale_mask.any():
             result[stale_mask] = np.nan
             now = time.time()
@@ -474,10 +484,10 @@ class FundingFadeV1(IStrategy):
                     "entries FAIL-CLOSED for %d bar(s), worst %.1fh stale. "
                     "Check ft-funding-refresh.",
                     pair,
-                    pd.to_datetime(funding_ts[-1], unit="s", utc=True),
+                    funding_df["date"].iloc[-1],
                     self._STALE_FUNDING_HOURS,
                     int(stale_mask.sum()),
-                    float(np.nanmax(pair_ts - selected_ts)) / 3600,
+                    float(age[stale_mask].max() / np.timedelta64(1, "h")),
                 )
                 self._missing_funding_last_warn[warn_key] = now
         return pd.Series(result, index=dataframe.index)

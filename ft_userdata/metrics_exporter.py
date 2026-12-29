@@ -39,7 +39,15 @@ def _load_bots_config() -> list[dict]:
         with open(config_path) as f:
             data = json.load(f)
         bots = []
+        stage = os.getenv("PAPER_ARCHIVE_STAGE")
         for name, info in data["bots"].items():
+            if stage in ("quant", "all") and name in ("OITrendPullbackV1", "ShortKeltnerV2HL"):
+                continue
+            if stage == "all" and name == "KillersScalpV1":
+                if os.getenv("KRW_OPEN_ENABLED") != "true":
+                    continue
+                name = "KRWMarketOpenV1"
+                info = dict(info, service="ft-krw-open")
             # `active` selects autonomous-strategy tooling; receiver-managed
             # bots are marked production_live instead (see bots_config _doc).
             # `monitor` also includes deployed observation bots without
