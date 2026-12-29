@@ -1,0 +1,9 @@
+[Unit]
+Description=Detect KRW container restarts
+
+[Timer]
+OnActiveSec=5
+OnUnitInactiveSec=30
+AccuracySec=2
+[Install]
+WantedBy=timers.target

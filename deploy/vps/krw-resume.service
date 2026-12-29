@@ -1,0 +1,7 @@
+[Unit]
+Description=Check KRW state once per Docker startup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /home/ubuntu/master-trader/deploy/vps/krw_resume.py
+UMask=0077
