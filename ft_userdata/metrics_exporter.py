@@ -44,7 +44,10 @@ def _load_bots_config() -> list[dict]:
             if stage in ("quant", "all") and name in ("OITrendPullbackV1", "ShortKeltnerV2HL"):
                 continue
             if stage == "all" and name == "KillersScalpV1":
-                continue
+                if os.getenv("KRW_OPEN_ENABLED") != "true":
+                    continue
+                name = "KRWMarketOpenV1"
+                info = dict(info, service="ft-krw-open")
             # `active` selects autonomous-strategy tooling; receiver-managed
             # bots are marked production_live instead (see bots_config _doc).
             # `monitor` also includes deployed observation bots without

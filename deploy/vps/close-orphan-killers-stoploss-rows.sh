@@ -10,7 +10,8 @@
 #   deploy/vps/close-orphan-killers-stoploss-rows.sh             # dry run
 #   deploy/vps/close-orphan-killers-stoploss-rows.sh --yes 36 42 45
 #
-# Run it yourself; the agent does not.
+# Operator-run: the operator runs --yes, or an agent on his explicit instruction naming
+# those trade IDs (AGENTS.md, operator actions).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)

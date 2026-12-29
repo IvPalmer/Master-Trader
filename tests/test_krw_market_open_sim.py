@@ -138,3 +138,60 @@ def test_hl_candidate_emits_only_the_preceding_closed_candle(tmp_path, monkeypat
     obj.config["dry_run"] = False
     with pytest.raises(RuntimeError):
         obj.bot_start()
+    assert not obj._ready
+    config.update(initial_state="stopped", runmode="live", cancel_open_orders_on_exit=False,
+                  db_url=config["db_url"].replace(".dryrun.", ".live."))
+    config["order_types"]["stoploss_on_exchange"] = True
+    api = dict.fromkeys(("public", "private"), "http://hl-gateway:8080/killers")
+    config["exchange"]["ccxt_config"]["urls"] = {"api": api}
+    feed.write_text(json.dumps(snapshot))
+    obj.bot_start()
+    assert accept()
+    for amount in (51, 0, float("nan"), float("inf")):
+        assert not obj.confirm_trade_entry(pair, "market", amount, 1, "GTC", t, tag, "short")
+    for field, value in dict(initial_state="running", runmode="dry_run", stake_amount=51,
+                             force_entry_enable=True, max_open_trades=3,
+                             cancel_open_orders_on_exit=True).items():
+        obj.config = dict(config, **{field: value})
+        with pytest.raises(RuntimeError):
+            obj.bot_start()
+        assert not accept()
+    obj.config = config
+    api["private"] = "https://example.invalid"
+    with pytest.raises(RuntimeError):
+        obj.bot_start()
+
+
+def test_krw_overlay_preflight(tmp_path):
+    import subprocess
+    import yaml
+    from test_upbit_fade_live_bot import FT
+    services = yaml.safe_load((FT / "docker-compose.krw.yml").read_text())["services"]
+    bot = services["ft-krw-open"]
+    assert bot["environment"]["FREQTRADE__DRY_RUN"] == "${KRW_OPEN_DRY_RUN:-true}"
+    assert bot["environment"]["FREQTRADE__INITIAL_STATE"] == "stopped"
+    assert "ports" not in bot
+    for name in ("ft-dashboard", "metrics-exporter"):
+        assert services[name]["environment"]["KRW_OPEN_ENABLED"] == "true"
+    script = bot["entrypoint"][-1].replace("$$", "$").replace("/var/lib/krw-open", str(tmp_path))
+    script = script.split("python /freqtrade")[0] + 'echo "$FREQTRADE__DB_URL $FREQTRADE__ORDER_TYPES__STOPLOSS_ON_EXCHANGE"'
+    def run(stage, dry):
+        return subprocess.run(["/bin/sh", "-ec", script], capture_output=True, text=True,
+                              env={"PAPER_ARCHIVE_STAGE": stage, "FREQTRADE__DRY_RUN": dry})
+    assert run("all", "false").returncode == 66
+    (tmp_path / "entries.json").write_text("{}")
+    assert run("quant", "false").returncode == 64
+    assert run("all", "maybe").returncode == 64
+    assert ".dryrun.KRWMarketOpenV1.sqlite false" in run("all", "true").stdout
+    assert ".live.KRWMarketOpenV1.sqlite true" in run("all", "false").stdout
+
+
+def test_krw_feed_readable_across_container_uids(tmp_path, monkeypatch):
+    import market_open_feed as feed
+    monkeypatch.setattr(feed, "ROOT", tmp_path)
+    feed.publish({"at": 1})
+    feed.publish({"at": 2})
+    target = tmp_path / "public/entries.json"
+    assert target.read_text() == '{"at": 2}'
+    assert target.stat().st_mode & 0o777 == 0o644
+    assert target.parent.stat().st_mode & 0o777 == 0o755

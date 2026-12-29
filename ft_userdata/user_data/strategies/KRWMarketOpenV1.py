@@ -1,6 +1,7 @@
 """Hyperliquid candidate for #310. Separate feed and epoch from the Upbit pilot."""
 import json
 import logging
+import math
 import re
 from pathlib import Path
 
@@ -41,9 +42,28 @@ class KRWMarketOpenV1(IStrategy):
     ignore_buying_expired_candle_after = 30
 
     def bot_start(self, **kwargs):
-        if (self.config.get("dry_run") is not True or self.config["exchange"]["name"] != "hyperliquid"
-                or self.config["max_open_trades"] != 2 or self.order_types["stoploss_on_exchange"]):
-            raise RuntimeError("KRW candidate requires isolated two-slot Hyperliquid simulation")
+        cfg = self.config
+        self._ready = False
+        dry = cfg.get("dry_run")
+        mode = "dryrun" if dry else "live"
+        if (type(dry) is not bool or cfg["exchange"]["name"] != "hyperliquid"
+                or cfg["max_open_trades"] != 2 or cfg["stake_currency"] != "USDC"
+                or cfg["trading_mode"] != "futures" or cfg["margin_mode"] != "isolated"
+                or not 0 < float(cfg["stake_amount"]) <= 50 or cfg.get("force_entry_enable")
+                or cfg["db_url"] != f"sqlite:////freqtrade/user_data/tradesv3.{mode}.KRWMarketOpenV1.sqlite"
+                or self.order_types["stoploss_on_exchange"] is not (not dry)):
+            raise RuntimeError("KRW mode, exposure, protection or database mismatch")
+        if not dry:
+            urls = cfg["exchange"].get("ccxt_config", {}).get("urls", {}).get("api", {})
+            if (cfg.get("cancel_open_orders_on_exit") is not False
+                    or cfg.get("initial_state") != "stopped"
+                    or cfg.get("runmode") != "live"
+                    or self.stoploss != -.06 or self.timeframe != "1m"
+                    or any(urls.get(k) != "http://hl-gateway:8080/killers"
+                           for k in ("public", "private"))):
+                raise RuntimeError("KRW live startup requires staged activation and dedicated gateway")
+        self._ready = True
+        self._dry = dry
 
     def leverage(self, pair, current_time, current_rate, proposed_leverage,
                  max_leverage, entry_tag, side, **kwargs):
@@ -79,7 +99,10 @@ class KRWMarketOpenV1(IStrategy):
             snapshot = json.loads(FEED.read_bytes())
             start = entry_start(snapshot, pair)
             now = int(current_time.timestamp() * 1000)
-            if (not self.config["dry_run"] or side != "short" or order_type != "market"
+            if (not self._ready or self.config["dry_run"] is not self._dry
+                    or side != "short" or order_type != "market"
+                    or not all(math.isfinite(x) and x > 0 for x in (amount, rate))
+                    or amount * rate > float(self.config["stake_amount"]) + 1e-8
                     or start is None or entry_tag != f"krw-open:{start}"
                     or not start <= now < start + 30_000 or not 0 <= now - snapshot["at"] <= 30_000):
                 return False
