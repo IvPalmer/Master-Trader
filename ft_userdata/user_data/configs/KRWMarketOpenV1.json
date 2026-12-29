@@ -74,15 +74,6 @@
       "keep_pairlist_on_failure": false
     }
   ],
-  "webhook": {
-    "enabled": false
-  },
-  "telegram": {
-    "enabled": false
-  },
-  "api_server": {
-    "enabled": false
-  },
   "bot_name": "KRWMarketOpenV1",
   "initial_state": "running",
   "force_entry_enable": false,
