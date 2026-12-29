@@ -389,8 +389,12 @@ doesn't relearn it the hard way.
 For the release from 8dfa322 only. Use the full reviewed vps-deploy merge SHA. Run
 as ubuntu on main-instance during a quiet window. Review the release diff and
 preserve the previous image / SHA and current backups. The operator triggers
-this procedure, either by running it or by an explicit order naming the release
-SHA for an agent to run it (AGENTS.md); the agent reruns `--check` immediately
+this procedure, either by running it or by an explicit natural-language order whose
+release and environment are unambiguous in the immediate context (see operator
+actions in `AGENTS.md`). The agent resolves, verifies and records the full reviewed
+release SHA before executing; the operator need not provide a hash or exact phrase.
+Clarify only material ambiguity. Preserve branch protection, release checks and
+rollback requirements. The agent reruns `--check` immediately
 before `--apply`, never relies on an older check, and records the outcome on the
 rollout issue. The script never changes modes, starts stopped strategies or
 sends trading requests. A position can still open between a check and a recreate.
