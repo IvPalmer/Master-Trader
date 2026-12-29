@@ -1,0 +1,113 @@
+{
+  "dry_run": true,
+  "dry_run_wallet": 200,
+  "cancel_open_orders_on_exit": true,
+  "trading_mode": "spot",
+  "margin_mode": "",
+  "stake_currency": "USDT",
+  "stake_amount": 10,
+  "tradable_balance_ratio": 0.99,
+  "fiat_display_currency": "",
+  "max_open_trades": 2,
+  "amount_reserve_percent": 0.05,
+  "unfilledtimeout": {
+    "entry": 10,
+    "exit": 10,
+    "exit_timeout_count": 0,
+    "unit": "minutes"
+  },
+  "order_types": {
+    "entry": "limit",
+    "exit": "limit",
+    "emergency_exit": "market",
+    "force_exit": "market",
+    "force_entry": "market",
+    "stoploss": "limit",
+    "stoploss_on_exchange": false,
+    "stoploss_on_exchange_interval": 60,
+    "stoploss_on_exchange_limit_ratio": 0.98
+  },
+  "entry_pricing": {
+    "price_side": "same",
+    "use_order_book": true,
+    "order_book_top": 1,
+    "price_last_balance": 0.0,
+    "check_depth_of_market": {
+      "enabled": false,
+      "bids_to_ask_delta": 1
+    }
+  },
+  "exit_pricing": {
+    "price_side": "same",
+    "use_order_book": true,
+    "order_book_top": 1
+  },
+  "exchange": {
+    "name": "binance",
+    "key": "",
+    "secret": "",
+    "ccxt_config": {},
+    "ccxt_async_config": {},
+    "pair_whitelist": [
+      "ADA/USDT",
+      "ARB/USDT",
+      "AVAX/USDT",
+      "BCH/USDT",
+      "BNB/USDT",
+      "DOGE/USDT",
+      "ENA/USDT",
+      "ETH/USDT",
+      "HBAR/USDT",
+      "LINK/USDT",
+      "LTC/USDT",
+      "NEAR/USDT",
+      "SOL/USDT",
+      "SUI/USDT",
+      "TRX/USDT",
+      "UNI/USDT",
+      "XRP/USDT",
+      "ZEC/USDT"
+    ],
+    "pair_blacklist": [
+      ".*BULL/USDT",
+      ".*BEAR/USDT",
+      ".*UP/USDT",
+      ".*DOWN/USDT",
+      "USDC/USDT",
+      "BUSD/USDT",
+      "DAI/USDT",
+      "TUSD/USDT",
+      "FDUSD/USDT",
+      "USD1/USDT",
+      "XUSD/USDT",
+      "U/USDT",
+      "EUR/USDT",
+      "RLUSD/USDT",
+      "USDE/USDT",
+      "XAUT/USDT",
+      ".*_PERP"
+    ]
+  },
+  "pairlists": [
+    {
+      "method": "StaticPairList"
+    }
+  ],
+  "webhook": {
+    "enabled": false
+  },
+  "telegram": {
+    "enabled": false
+  },
+  "api_server": {
+    "enabled": false
+  },
+  "bot_name": "KeltnerBounceUngated",
+  "initial_state": "running",
+  "force_entry_enable": false,
+  "internals": {
+    "process_throttle_secs": 5
+  },
+  "db_url": "sqlite:////freqtrade/user_data/tradesv3.dryrun.KeltnerBounceUngated.sqlite",
+  "strategy": "KeltnerBounceUngated"
+}
