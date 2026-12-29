@@ -11,6 +11,7 @@ What it copies, from the compose project's docker volumes:
 
   ft_user_data             every tradesv3.live.*.sqlite, and the ended-epoch
                            records in epoch-records/ (#277), if any
+  krw_data                 dedicated KRW live database
   killers_receiver_state   every *.sqlite (signal -> trade -> TP-ladder state)
   /home/ubuntu/killers-bot/state.sqlite   observer state, if present
 
@@ -76,6 +77,7 @@ STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 # backup must not hide.
 SOURCES = [
     ("ft_user_data", "tradesv3.live.*.sqlite", "sqlite", True),
+    ("krw_data", "tradesv3.live.KRWMarketOpenV1.sqlite", "sqlite", True),
     ("killers_receiver_state", "*.sqlite", "sqlite", True),
     ("ft_user_data", "epoch-records/*.json", "file", False),
 ]
