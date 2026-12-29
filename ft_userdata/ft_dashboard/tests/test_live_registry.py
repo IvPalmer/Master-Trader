@@ -75,3 +75,13 @@ def test_archive_retains_copy_executor_until_its_own_cutover():
     assert _after_paper_archive(BOTS, "none") == BOTS
     assert {b["key"] for b in _after_paper_archive(BOTS, "quant")} == live | {"killers-ft"}
     assert {b["key"] for b in _after_paper_archive(BOTS, "all")} == live
+
+
+def test_krw_has_its_own_history_after_copy_retirement():
+    from app import _after_paper_archive
+    for stage, key in [("quant", "killers-ft"), ("all", "krw-open-hl")]:
+        bots = _after_paper_archive(BOTS, stage, krw=True)
+        account = [b for b in bots if b["account_group"] == "hyperliquid-killers"]
+        assert [b["key"] for b in account] == [key]
+    assert "lineage" not in account[0]
+    assert "performance_starting_capital" not in account[0]

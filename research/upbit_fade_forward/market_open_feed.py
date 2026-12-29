@@ -31,6 +31,18 @@ def snapshot(book, signals, now, market_at):
                 pairs=sorted(set(starts) | {"BTC/USDC:USDC"}), refresh_period=10)
 
 
+def publish(data):
+    # Only the public mount crosses UIDs. Keep the journal under the private umask.
+    public = ROOT / "public"
+    public.mkdir(exist_ok=True)
+    public.chmod(0o755)
+    target = public / "entries.json"
+    staging = public / ".entries"
+    sim.nu.write_atomic(staging, json.dumps(data).encode())
+    staging.chmod(0o644)
+    staging.replace(target)
+
+
 def run():
     ROOT.mkdir(parents=True, exist_ok=True)
     with writer_lock(ROOT):
@@ -45,7 +57,7 @@ def run():
                 market_at = markets.kind("market_poll")[-1]["obs_ms"]
                 previous = version
             data = snapshot(book, signals, time.time_ns() // 1_000_000, market_at)
-            sim.nu.write_atomic(ROOT / "public/entries.json", json.dumps(data).encode())
+            publish(data)
             time.sleep(5)
 
 
