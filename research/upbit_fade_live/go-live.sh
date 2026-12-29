@@ -10,7 +10,7 @@
 # the first failed check and says what state it left. Each VPS phase runs detached and
 # logs to ~/backups/go-live-<run>/ on the VPS, so a dropped connection never stops one
 # halfway. Operator-run: the operator runs it, or an agent on his explicit instruction
-# naming this go-live (AGENTS.md, operator actions); he answers the YES himself.
+# naming this go-live (AGENTS.md, operator actions), who then answers the YES.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 # The same host scripts/hyperliquid/hl_agent.py edits; not overridable.
